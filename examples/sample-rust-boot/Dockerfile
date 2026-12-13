@@ -1,0 +1,31 @@
+# ---------- build stage ----------
+# Build context is the rust-boot workspace root: this sample depends on the
+# framework crates by path.
+FROM rust:1.90-bookworm AS build
+WORKDIR /workspace
+
+COPY . .
+RUN cargo build --release -p sample-rust-boot
+
+# ---------- runtime stage ----------
+FROM debian:bookworm-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --create-home --home-dir /home/acme acme \
+    && mkdir -p /data && chown -R acme:acme /data
+
+WORKDIR /app
+COPY --from=build /workspace/target/release/sample-rust-boot /app/sample-rust-boot
+COPY examples/sample-rust-boot/application.yml /app/application.yml
+
+# Configuration is read from /app; certificates are mounted at /certs and the
+# SQLite file lives on the /data volume (see docker-compose.yml).
+ENV APP_CONFIG_DIR=/app \
+    RUST_BOOT_APP__SERVER__PORT=8080
+
+USER acme
+EXPOSE 8080
+
+ENTRYPOINT ["/app/sample-rust-boot"]

@@ -1,0 +1,292 @@
+# LLD 09 — `rust-boot-security` (authentication, JLE/JWKS, guards)
+
+> **Status (2026-12-13, ADR-0020):** as-built. Extraction (`Bearer`,
+> `RequireAuth`, `CurrentUser`) shipped in increment 9; authentication
+> (`Principal`, `Authenticator`, `JwtAuthenticator`), the `require_authenticated`
+> middleware, and `RequireAnyRole` shipped in the authentication increment.
+> Pointcut-style method security remains out of scope (HLD-01 N5); SpEL remains
+> out of scope for predicates (HLD-01 N6).
+
+## 1. Scope and layering
+
+`rust-boot-security` has three layers with deliberately different failure codes:
+
+| Layer | Mechanism | Failure | Where |
+|---|---|---|---|
+| **Extraction** | `Bearer`, `RequireAuth`, `CurrentUser` over `RequestContext::security()` | 401 | `bearer.rs`, `extractors.rs` |
+| **Authentication** | `Authenticator` trait → `Principal` in request extensions | 401 (`AuthError`) | `authn.rs`, `middleware.rs`, `jwt.rs` |
+| **Authorization** | `RequireAnyRole<R>` or `principal.has_any_role(&[…])` | 403 (`AppError::Forbidden`) | `extractors.rs`, handler code |
+
+Rules this LLD treats as invariants:
+
+1. `AuthError` can only become 401. 403 is produced only by a role guard.
+2. A `Principal` contains no credential material and is `Clone`; it is safe in
+   extensions and logs.
+3. Role/authority strings are parsed once (`Role::parse`) before they are stored;
+   predicates never compare raw token strings.
+4. The principal is request-local. It is **not** written into
+   `RequestContext`/`SecurityContext`, because that context is propagated
+   outbound (ADR-0006).
+5. Authentication is opt-in: the default `security` feature has no JWT
+   dependency and no key material.
+
+## 2. Types (canonical)
+
+```rust
+pub struct Role(String);              // validated, prefix-normalized, non-secret
+pub enum RoleError { Empty, TooLong, InvalidChar(char) }
+
+pub struct Principal {
+    subject: String,
+    roles: Vec<Role>,                 // configured roles claim
+    authorities: Vec<Role>,           // configured scope claim
+}
+
+#[async_trait]
+pub trait Authenticator: Send + Sync + 'static {
+    async fn authenticate(&self, headers: &HeaderMap) -> Result<Principal, AuthError>;
+}
+
+#[non_exhaustive]
+pub enum AuthError {
+    Missing, UnsupportedScheme, Malformed, InvalidToken, Expired, NotYetValid,
+    InvalidSignature, InvalidIssuer, InvalidAudience, UnsupportedAlgorithm,
+    MissingClaim(String), InvalidClaims, MissingRoles, MissingKeyId, UnknownKeyId,
+    JwksUnavailable,
+}
+```
+
+### 2.1 `Role` normalization
+
+`Role::parse`:
+
+1. trims surrounding whitespace;
+2. strips **one** leading `ROLE_` or `SCOPE_` (ASCII-case-insensitive);
+3. trims again; rejects empty, > 128 chars, or any whitespace/control character.
+
+Comparison is case-sensitive after normalization. This makes Spring's
+`hasRole("ROLE_admin")` mistake unavailable: both `"ROLE_admin"` and
+`"admin"` normalize to `admin`.
+
+### 2.2 `Principal` predicates
+
+| Method | Reads | Spring analogue |
+|---|---|---|
+| `has_role(r)` / `has_any_role(&[…])` | `roles` | `hasRole` / `hasAnyRole` |
+| `has_authority(a)` / `has_any_authority(&[…])` | `authorities` | `hasAuthority` |
+| `subject()` | `sub` | `authentication.principal.id` |
+
+Query-side strings are normalized with the same parser, so
+`has_any_role(&["ROLE_acme-user"])` matches a stored `acme-user`.
+
+## 3. Middleware and extractors
+
+```rust
+// group-level: authenticate once, publish the principal
+Router::new()
+    .route("/acme/orders", get(list_orders))
+    .route_layer(middleware::from_fn_with_state(
+        authenticator, // Arc<dyn Authenticator>
+        rust_boot_security::middleware::require_authenticated,
+    ));
+```
+
+`require_authenticated`:
+
+```
+Authorization header
+  → Authenticator::authenticate          Err(AuthError) → 401 (never reaches handler)
+  → Principal
+  → request.extensions_mut().insert(principal.clone())
+  → with_principal(principal, next)      request-local scope, not propagated
+  → next
+```
+
+Extractors (all `FromRequestParts`, so they run before a body extractor):
+
+| Extractor | Present | Absent |
+|---|---|---|
+| `Principal` | clones the extension | 401 |
+| `RequireAnyRole<R: RoleSet>` | 200 if any `R::ROLES` matches; else **403** | 401 |
+
+`route_layer`, not `layer`: unmatched routes must remain 404 (Spring's method
+security also does not turn an unmapped URL into a 401).
+
+### 3.1 `#[pre_authorize("…")]` handler annotation
+
+`#[controller]` consumes a `#[pre_authorize("…")]` method attribute at
+expansion time and attaches `pre_authorize::authorize` as a per-route
+`route_layer` (`MethodRouter::route_layer`). The predicate is a closed subset
+parsed at compile time — never evaluated at runtime:
+
+| Annotation | `Requirement` |
+|---|---|
+| `isAuthenticated()` | `Authenticated` (a `Principal` must be in extensions) |
+| `hasRole('x')` / `hasAnyRole('x','y')` | `AnyRole` (reads `roles`) |
+| `hasAuthority('x')` / `hasAnyAuthority('x','y')` | `AnyAuthority` (reads `authorities`) |
+
+Result: **401** without a principal, **403** when the grant is absent, handler
+otherwise. `isAuthenticated()` is the `Principal`-presence check, **not**
+`RequireAuth`'s header-presence check. The guard does not authenticate: the app
+still mounts `require_authenticated` on the router/route group. An unknown
+predicate or malformed role list is a compile error. On a route handler the
+attribute becomes a route layer; on a non-route method of the same impl it is
+left in place and expands as the §3.2 body guard.
+
+### 3.2 Request-local principal and method-level `#[pre_authorize]`
+
+The explicit path stays the default: a handler takes the `Principal` extractor
+only when it renders identity (the `/api/me` analogue of
+`@AuthenticationPrincipal`), and a service takes `&Principal` only when it
+actually consults identity.
+
+For Spring-shaped code, `require_authenticated` also scopes the principal in a
+**separate** task-local (`rust_boot_security::with_principal`) — deliberately
+not a field of `RequestContext`/`SecurityContext`, which are propagated
+outbound (ADR-0006, ADR-0020 §2):
+
+```rust
+// read it anywhere inside the request
+let principal = rust_boot_security::current_principal();   // Option<Principal>
+let principal = rust_boot_security::require_principal()?;  // 401 when absent
+```
+
+The `#[pre_authorize("…")]` proc-macro attribute then guards any function or
+method with a body, using the same predicate DSL as §3.1:
+
+```rust
+#[component]
+impl ItemService {
+    #[pre_authorize("hasAnyRole('acme-user', 'acme-admin')")]
+    pub async fn find_all(&self) -> Result<Vec<Item>, AppError> { … }
+}
+```
+
+The body is rewritten to `require_principal()?` + `Requirement::check(..)?`
+before the original body; the method must return `Result<_, E>` with
+`E: From<AppError>`. It is a **body rewrite, not a pointcut** (HLD-01 N2/N5):
+every call to the annotated method is guarded, but calls it makes to other
+methods are not intercepted. The task-local is not inherited by `tokio::spawn`
+(it is not part of the request context `BootTask` propagates), so background
+work that needs identity must receive the principal as a value. Tests and
+custom middleware use `with_principal(principal, async { … })`.
+
+## 4. `JwtAuthenticator` (feature `jwt`)
+
+### 4.1 Verification pipeline
+
+```
+raw header → Bearer::from_header_value (scheme check)
+  → header_algorithm (base64url JOSE header, no trust)
+      alg == none                  → UnsupportedAlgorithm
+  → decode_header (kid, alg)
+      alg ∉ allow-list             → UnsupportedAlgorithm
+  → resolve key (static | JWKS by kid)
+  → jsonwebtoken::decode::<Claims>
+      exp/nbf (leeway), iss, aud, required claims → AuthError
+  → sub required
+  → roles claim + scope claim
+      neither configured claim present → MissingRoles
+  → Principal
+```
+
+`Claims` keeps only `sub` and a flattened map; the library validates the raw
+claims independently, so `exp`/`iss`/`aud` cannot be hidden by the typed shape.
+
+### 4.2 Configuration (`security.jwt.*`)
+
+Plain serde, `rename_all = "kebab-case"`, `deny_unknown_fields`. The section is
+read with `Config::extract_prefix`, and its **presence is required** — a
+`#[serde(default)]` struct must not silently become a key-less authenticator.
+
+| Key | Default | Notes |
+|---|---|---|
+| `issuer` | none | strongly recommended |
+| `audience` | none | strongly recommended |
+| `roles-claim` | `roles` | array or single string; empty disables |
+| `scope-claim` | none | array or space-delimited string |
+| `algorithms` | `[RS256]` | token `alg` must be in this list |
+| `leeway-secs` | `60` | clock skew for `exp`/`nbf` |
+| `required-claims` | `[exp, sub]` | subset of `exp,nbf,aud,iss,sub`; unknown → startup error |
+| `jwks-url` | none | key source 1 (`jwt-jwks`, or injected `JwksSource`) |
+| `jwks-cache-ttl-secs` | `3600` | freshness horizon |
+| `jwks-min-refresh-secs` | `60` | fetch floor; `0` is rejected |
+| `public-key` | none | key source 2: PEM (RSA/EC/Ed25519); **public**, safe in YAML |
+| `secret` | none | key source 3: HMAC (`SecretString`), dev/test only |
+
+Startup validation (`JwtInitError`):
+
+- exactly one key source; zero → `NoKeySource`, several → `AmbiguousKeySource`;
+- `algorithms` non-empty and parseable;
+- a static key serves exactly one algorithm family; HMAC ↔ `public-key` and
+  asymmetric ↔ `secret` are rejected; `jwks-url` + HS* is rejected;
+- PEM parses under the selected family; `jwks-min-refresh-secs > 0`.
+
+### 4.3 Key resolution and the JWKS cache
+
+Static key: parsed once; `kid` is ignored.
+
+JWKS (`JwksCache`):
+
+```
+state: { keys: Option<JwkSet>, fetched_at: Option<Instant>, last_attempt: Option<Instant> }
+```
+
+- fetch lazily on first use;
+- refresh when `fetched_at` is older than TTL, when the `kid` is absent, or when
+  the cache is empty — always subject to `last_attempt + min_refresh`;
+- stamp `last_attempt` **before** the outbound fetch (single-flight: concurrent
+  misses collapse into one request);
+- on refresh failure, a still-valid cached key wins; with no usable key →
+  `JwksUnavailable`;
+- `kid` absent: accepted only when the set has exactly one key, otherwise
+  `MissingKeyId` (trying every key would be a signature-probing oracle);
+- `kid` present but unknown after a refresh → `UnknownKeyId`;
+- `DecodingKey::from_jwk` failures → `UnsupportedAlgorithm`.
+
+`JwksSource` is the seam: `HttpJwksSource` (5 s timeout, rustls) ships under
+`jwt-jwks`; tests inject a static set; apps can inject an mTLS client or a
+shared cache via `JwtAuthenticator::with_jwks_source`.
+
+## 5. Error mapping
+
+| `AuthError` | Status | Notes |
+|---|---|---|
+| `Missing`, `UnsupportedScheme`, `Malformed` | 401 | credential shape |
+| `Expired`, `NotYetValid` | 401 | `exp`/`nbf` + leeway |
+| `InvalidSignature`, `InvalidToken`, `InvalidClaims` | 401 | never echoes the token |
+| `InvalidIssuer`, `InvalidAudience` | 401 | configuration mismatch |
+| `UnsupportedAlgorithm` | 401 | includes `alg: none` |
+| `MissingClaim(name)`, `MissingRoles` | 401 | claim *name* only, never a value |
+| `MissingKeyId`, `UnknownKeyId`, `JwksUnavailable` | 401 | key resolution |
+| role guard miss | **403** | `AppError::Forbidden`, not an `AuthError` |
+
+`AuthError → AppError::Unauthorized` is a `From` impl; the problem body is the
+generic 401 `ProblemDetail` with no detail field, so a client cannot use error
+differences to probe a token.
+
+## 6. Tests
+
+| File | Covers |
+|---|---|
+| `src/principal.rs` | prefix normalization, invalid grants, role/authority separation, `has_any_role` query normalization |
+| `src/extractors.rs` | `Principal` 401, `RequireAnyRole` 401/403/200, existing presence extractors |
+| `tests/jwt.rs` | HS256 happy path, `Authorization` parsing, expiry, `alg:none`, missing-vs-empty grants, missing `sub`, wrong `iss`/`aud`, configurable claim name, static RSA PEM bound from YAML, key-source validation, `kid` selection (multi-key / single-key / unknown), 401 problem mapping, `Arc<dyn Authenticator>` |
+| `tests/jwks_http.rs` | in-process JWKS endpoint, YAML `jwks-url` binding, `kid` selection, one fetch across requests, unknown-`kid` 401 without refetch |
+
+## 7. Non-goals / follow-ups
+
+- **Pointcuts** (`@PreAuthorize` matching arbitrary methods, SpEL conditions):
+  out of scope (HLD-01 N5, N6). Two explicit forms ship instead: the
+  handler-level `#[pre_authorize("…")]` on `#[controller]` routes (§3.1), and
+  the method-level attribute on functions you own (§3.2), which rewrites the
+  body rather than intercepting calls. Neither is a proxy/pointcut, and neither
+  interprets a runtime expression.
+- **Runtime policy language** (CEL/Rhai) for ops-authored rules: separate,
+  optional ADR; must keep `rust-boot-security` free of the interpreter.
+- **Revocation / introspection**: not implemented; `exp` is the revocation
+  window. A token-introspection `Authenticator` is the extension point.
+- **OIDC/OAuth2 flows** (authorization code, refresh, discovery): out of scope;
+  the `Authenticator` trait can delegate to a dedicated crate.
+- **Role hierarchies** (`ROLE_admin` ⊃ `ROLE_user`): not modeled; expand at
+  authentication time if needed, never at check time.

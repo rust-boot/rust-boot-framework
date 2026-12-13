@@ -1,0 +1,92 @@
+# web-demo configuration.
+#
+# Loaded by `Config::builder().dir(<crate dir>)` in `src/lib.rs`, so it applies
+# whether you run `cargo run -p web-demo` from the workspace root or from this
+# directory. A real app would leave `dir` at its default (the process cwd) and
+# ship this file beside the binary.
+#
+# Edit a value and restart — no recompile.
+#
+# Precedence (lowest → highest), LLD-02 §3:
+#   application.toml → application.yml → application-{profile}.* →
+#   programmatic layers (config_overlaying) → process env → CLI args
+#
+# So every key here can be overridden without touching the file:
+#   RUST_BOOT_APP__GREETING="Howdy" cargo run -p web-demo
+#   cargo run -p web-demo -- --app.greeting=Howdy
+# and a value the code layers on top (`config_overlaying`) would win over this
+# file — that is how the demo's tests change one setting in isolation.
+#
+# Key spelling rules differ by layer. Framework-owned sections (context,
+# http-client, data, observability) are `strict` since 2026-12-12: a key no
+# field or alias matches aborts startup naming the accepted fields — a wrong
+# spelling can no longer bind to nothing silently. App `#[config]` structs are
+# strict only if they opt in, so unknown keys in other sections stay ignored.
+#   * A field of a `#[config]` struct accepts its snake_case name and the
+#     kebab-case alias the macro generates (`timeout_ms` and `timeout-ms`).
+#     camelCase is NOT supported today — recorded in progress-plan §8.
+#   * Nested plain serde types get no aliases (the macro cannot reach them).
+#     The propagation policy tree is `rename_all = "kebab-case"` in core, so
+#     `allowed-hosts` below must be kebab; `allowed_hosts` is a startup error
+#     (pre-2026-12-12: a silent no-op — the bug this strictness kills).
+app:
+  # Bound into AppConfig { greeting } and used by GET /hello/{name}.
+  greeting: "hello from application.yml"
+
+data:
+  # Runs the SeaORM migrations at startup (DbBootstrap lifecycle hook).
+  migrate_on_start: true
+
+observability:
+  # Service name stamped on spans/logs.
+  service_name: web-demo
+
+http-client:
+  # Outbound request timeout, milliseconds (auto-configured BootHttpClient).
+  timeout_ms: 5000
+
+context:
+  propagation:
+    authorization:
+      # The only reason the caller's bearer token rides to the backend on
+      # /propagate. Set false (or drop the host) and it stops — no code change.
+      enabled: true
+      allowed-hosts:
+        - "127.0.0.1"
+
+# NOTE: `[secrets]` and `[datasource]` deliberately live in code
+# (`config_overlaying`), not here. They are fake values that exist only so
+# `/actuator/env` can demonstrate key-pattern and URL-userinfo redaction, and
+# committing even pretend secrets to a config file is the habit this is meant
+# to discourage.
+
+# Authentication (ADR-0020) — `rust-boot-security` with the `security-jwt`
+# feature. This demo does not enable JWT, so the block below is illustrative:
+# `JwtConfig::from_config(&config)` binds `security.jwt.*` verbatim when an app
+# does enable it (its section is strict — an unknown key aborts startup).
+#
+# Exactly ONE key source may be set; setting zero or both is a startup error
+# (`JwtInitError`), never a silent precedence:
+#   * jwks-url   — production, key rotation           (feature `security-jwt-jwks`)
+#   * public-key — a static PEM; it is PUBLIC, so committing it is safe
+#   * secret     — HMAC, tests/dev only; keep it in the environment, not here
+#
+# security:
+#   jwt:
+#     issuer: https://idp.example.com
+#     audience: acme-api
+#     algorithms: [RS256]
+#     roles-claim: roles
+#     scope-claim: scope
+#     leeway-secs: 60
+#     required-claims: [exp, sub]
+#     jwks-url: https://idp.example.com/.well-known/jwks.json
+#
+#     # ...or a hardcoded public key instead of a JWKS endpoint:
+#     # public-key: |
+#     #   -----BEGIN PUBLIC KEY-----
+#     #   MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A...
+#     #   -----END PUBLIC KEY-----
+#
+#     # ...or an HMAC secret for tests/dev (never commit this):
+#     # secret: ${RUST_BOOT_SECURITY__JWT__SECRET}

@@ -1,0 +1,39 @@
+[package]
+name = "web-demo"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+rust-boot-framework = { workspace = true, features = ["web", "data-seaorm"] }
+# macro path contract: #[component]/#[controller] expand to ::rust_boot_core /
+# ::rust_boot_web / ::linkme (ADR-0007)
+rust-boot-core = { workspace = true }
+rust-boot-web = { workspace = true }
+rust-boot-data = { workspace = true }
+rust-boot-data-seaorm = { workspace = true }
+rust-boot-http-client = { workspace = true }
+rust-boot-observability = { workspace = true }
+rust-boot-security = { workspace = true }
+rust-boot-actuator = { workspace = true }
+# Increment 11: the auto-configured BootHttpClient module (+ its link
+# anchor, referenced below from this binary — the reliable place for it;
+# linkme CGUs need a reference from a loaded object, and the final binary
+# is always loaded).
+rust-boot-autoconfigure = { workspace = true, features = ["http-client"] }
+axum = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+validator = { workspace = true }
+anyhow = { workspace = true }
+sea-orm = { workspace = true }
+sea-orm-migration = { workspace = true }
+tracing = { workspace = true }
+# `net` for axum::serve + TcpListener (web-demo-local feature add)
+tokio = { workspace = true, features = ["net"] }
+
+[dev-dependencies]
+# Increment 13: the demo is now a library, so its routes are regression-tested
+# through the harness instead of curl. No cycle: nothing in rust-boot-test's
+# dependency chain points back at an example.
+rust-boot-test = { workspace = true, features = ["web"] }

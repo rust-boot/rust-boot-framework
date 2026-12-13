@@ -1,0 +1,22 @@
+[package]
+name = "rust-boot-data-seaorm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/rust-boot-data-seaorm"
+description = "SeaORM integration (default data stack) implementing the data boundary."
+
+[dependencies]
+async-trait = { workspace = true }
+sea-orm = { workspace = true }
+sea-orm-migration = { workspace = true }
+
+rust-boot-data = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+rust-boot-core = { workspace = true }

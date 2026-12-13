@@ -1,0 +1,138 @@
+# rust-boot — Cargo workspace (see docs/hld/01-architecture-overview.md §3)
+#
+# NOTE: dependency versions below are INITIAL PLACEHOLDERS for the scaffold.
+# Pin/verify them against crates.io during the first `cargo check` pass.
+# They are centralized here so a single file is the source of truth.
+
+[workspace]
+resolver = "2"
+members = [
+    "rust-boot-framework",
+    "rust-boot-core",
+    "rust-boot-macros",
+    "rust-boot-autoconfigure",
+    "rust-boot-web",
+    "rust-boot-http-client",
+    "rust-boot-security",
+    "rust-boot-observability",
+    "rust-boot-data",
+    "rust-boot-data-seaorm",
+    "rust-boot-data-sqlx",
+    "rust-boot-data-diesel",
+    "rust-boot-actuator",
+    "rust-boot-messaging",
+    "rust-boot-test",
+    "examples/hello-world",
+    "examples/web-demo",
+    "examples/sample-rust-boot",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+# MSRV is *derived*, not aspirational: `uuid 1.29.3` is a direct `rust-boot-core`
+# dependency and declares `rust-version = "1.89.0"`; every other non-target-gated
+# dependency in the resolved graph is <= 1.88 (tokio 1.85, axum 1.80, thiserror
+# 1.77, icu_*/sha2/darling 1.88). Windows- and loom-gated crates in the graph ask
+# for 1.95, which does not apply to the targets we build. Local toolchain is 1.90,
+# so 1.89 is the first job in `ci.sh`'s matrix that will actually prove it
+# (docs/plans/increment-13-release-polish.md D1).
+rust-version = "1.89"
+authors = ["Saurabh Suman"]
+# Inferred from the git identity (no remote is configured on this checkout) — if
+# the public URL differs, this single block is the only place to fix it.
+repository = "https://github.com/rust-boot/rust-boot"
+homepage = "https://github.com/rust-boot/rust-boot"
+
+[workspace.dependencies]
+# ---- async runtime ----
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync"] }
+
+# ---- serde / config ----
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+figment = { version = "0.10", features = ["yaml", "toml", "env"] }
+
+# ---- web (ADR-0005: axum + tower + tokio) ----
+axum = "0.8"
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["trace", "cors", "request-id"] }
+http = "1"
+http-body-util = "0.1"
+
+# ---- DI / macros (ADR-0007: linkme) ----
+linkme = "0.3"
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full", "extra-traits"] }
+darling = "0.20"
+
+# ---- data (ADR-0004, 0017: SeaORM default + sqlx + diesel) ----
+sea-orm = { version = "1", default-features = false, features = [
+    "macros",
+    "sqlx-postgres",
+    "sqlx-sqlite",
+    "runtime-tokio",
+] }
+sqlx = { version = "0.8", features = ["runtime-tokio"] }
+diesel = { version = "2", features = ["postgres"] }
+diesel-async = { version = "0.5", features = ["postgres"] }
+# diesel-async 0.5.2 uses futures_util::try_join! but does not enable the
+# feature that provides it; the workspace-wide build hides this, a standalone
+# `cargo check -p rust-boot-data-diesel` does not (increment 13 CI finding).
+futures-util = { version = "0.3", features = ["std", "async-await-macro"] }
+sea-orm-migration = { version = "1", default-features = false }
+
+# ---- http client (ADR-0006) ----
+reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
+
+# ---- observability (ADR-0006 §5, HLD-03 §5.1) ----
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "registry"] }
+tracing-opentelemetry = "0.34"
+opentelemetry = "0.33"
+opentelemetry_sdk = { version = "0.33", features = ["trace"] }
+# OTLP over HTTP via reqwest (increment 8 plan): no tonic/gRPC in the tree.
+opentelemetry-otlp = { version = "0.33", default-features = false, features = ["trace", "http-proto", "reqwest-blocking-client"] }
+metrics = "0.24"
+metrics-exporter-prometheus = { version = "0.18", default-features = false }
+
+# ---- security (ADR-0013: secrecy; ADR-0020: JWT/JWKS) ----
+secrecy = { version = "0.10", features = ["serde"] }
+# JWT verification is opt-in (`rust-boot-security` feature `jwt`). `rust_crypto`
+# is the pure-Rust provider (no aws-lc/CMake in the build); 12.x's MSRV is 1.88,
+# below the workspace's 1.89.
+jsonwebtoken = { version = "12", default-features = false, features = ["use_pem", "rust_crypto"] }
+base64 = "0.22"
+
+# ---- misc ----
+thiserror = "2"
+anyhow = "1"
+async-trait = "0.1"
+uuid = { version = "1", features = ["v4"] }
+validator = { version = "0.20", features = ["derive"] }
+
+# ---- test (HLD-03 §6) ----
+mockall = "0.13"
+testcontainers = "0.23"
+
+# ---- intra-workspace path deps ----
+# `version` is required for `cargo publish`: a path-only dependency cannot be
+# resolved from crates.io by consumers. Keep it in lockstep with
+# `[workspace.package].version`.
+rust-boot-framework = { path = "rust-boot-framework", version = "0.1.0" }
+rust-boot-core = { path = "rust-boot-core", version = "0.1.0" }
+rust-boot-macros = { path = "rust-boot-macros", version = "0.1.0" }
+rust-boot-autoconfigure = { path = "rust-boot-autoconfigure", version = "0.1.0" }
+rust-boot-web = { path = "rust-boot-web", version = "0.1.0" }
+rust-boot-http-client = { path = "rust-boot-http-client", version = "0.1.0" }
+rust-boot-security = { path = "rust-boot-security", version = "0.1.0" }
+rust-boot-observability = { path = "rust-boot-observability", version = "0.1.0" }
+rust-boot-data = { path = "rust-boot-data", version = "0.1.0" }
+rust-boot-data-seaorm = { path = "rust-boot-data-seaorm", version = "0.1.0" }
+rust-boot-data-sqlx = { path = "rust-boot-data-sqlx", version = "0.1.0" }
+rust-boot-data-diesel = { path = "rust-boot-data-diesel", version = "0.1.0" }
+rust-boot-actuator = { path = "rust-boot-actuator", version = "0.1.0" }
+rust-boot-messaging = { path = "rust-boot-messaging", version = "0.1.0" }
+rust-boot-test = { path = "rust-boot-test", version = "0.1.0" }

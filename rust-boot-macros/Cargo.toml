@@ -1,0 +1,37 @@
+[package]
+name = "rust-boot-macros"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/rust-boot-macros"
+description = "Proc macros: #[component], #[controller], #[transactional], #[config], #[rust_boot_framework::main]."
+
+[lib]
+proc-macro = true
+
+[dependencies]
+syn = { workspace = true }
+quote = { workspace = true }
+proc-macro2 = { workspace = true }
+darling = { workspace = true }
+
+[features]
+# gates the experimental #[transactional] macro (ADR-0002, 0018)
+experimental-transactional = []
+
+# dev-dependency cycle (core → macros → dev core) is the standard pattern for
+# testing macros that emit `::rust_boot_core::…` paths; Cargo allows it.
+# `linkme` must be a DIRECT dependency of any crate whose code expands
+# `#[distributed_slice]` (linkme's expansion references `::linkme`) — hence its
+# presence here for the test binaries.
+[dev-dependencies]
+rust-boot-core = { workspace = true }
+rust-boot-security = { workspace = true }
+rust-boot-web = { workspace = true }
+linkme = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }

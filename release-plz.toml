@@ -1,0 +1,43 @@
+# release-plz: release PRs, changelogs, crates.io publishing and git tags.
+# Docs: https://release-plz.dev/docs/config
+#
+# Every publishable crate inherits `version.workspace = true`, so the workspace
+# releases in lockstep: one version, one `vX.Y.Z` tag, all crates published
+# together in dependency order.
+
+[workspace]
+# Maintain CHANGELOG.md as part of the release PR.
+changelog_update = true
+# Create a GitHub Release with the changelog notes, and a git tag.
+git_release_enable = true
+git_tag_enable = true
+# Warn when a change is semver-incompatible before publishing.
+semver_check = true
+
+# Examples are built by CI but never distributed (`publish = false` in their
+# manifests); keep them out of changelogs, tags and GitHub Releases too.
+[[package]]
+name = "hello-world"
+publish = false
+changelog_update = false
+git_release_enable = false
+
+[[package]]
+name = "web-demo"
+publish = false
+changelog_update = false
+git_release_enable = false
+
+[[package]]
+name = "sample-rust-boot"
+publish = false
+changelog_update = false
+git_release_enable = false
+
+# The Diesel starter is a stub (`publish = false` in its manifest): release it
+# when the boundary actually lands, not before.
+[[package]]
+name = "rust-boot-data-diesel"
+publish = false
+changelog_update = false
+git_release_enable = false

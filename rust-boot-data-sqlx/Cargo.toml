@@ -1,0 +1,22 @@
+[package]
+name = "rust-boot-data-sqlx"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/rust-boot-data-sqlx"
+description = "sqlx integration over the owned-Tx data boundary (full starter parity)."
+
+[dependencies]
+async-trait = { workspace = true }
+sqlx = { workspace = true }
+
+rust-boot-data = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+# Real-backend contract tests run on in-process sqlite (Increment 6a plan §2).
+sqlx = { workspace = true, features = ["sqlite"] }

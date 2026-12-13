@@ -1,0 +1,34 @@
+[package]
+name = "rust-boot-autoconfigure"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/rust-boot-autoconfigure"
+description = "Compile-time auto-configuration: conditional/feature wiring, starter definitions."
+
+[dependencies]
+serde = { workspace = true }
+rust-boot-core = { workspace = true }
+rust-boot-http-client = { workspace = true, optional = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["net"] }
+axum = { workspace = true }
+
+[features]
+default = []
+
+# Features with actual content in this crate (LLD-02 §1): `data-*` exist
+# to enforce mutual exclusion via compile_error!, `http-client` gates the
+# default BootHttpClient module. Other starter features need no passthrough
+# here — until they have wiring content, the umbrella gates them directly
+# (no empty placeholder modules; increment-11 scope call).
+data = []
+data-seaorm = ["data"]
+data-sqlx = ["data"]
+data-diesel = ["data"]
+http-client = ["dep:rust-boot-http-client"]

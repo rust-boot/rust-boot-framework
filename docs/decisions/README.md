@@ -1,0 +1,107 @@
+# Architecture Decision Records (ADR)
+
+One file per significant design choice. Naming: `NNNN-title-with-dashes.md`.
+
+Every decision below is **accepted** and **implemented or explicitly deferred**;
+where shipped code diverged from the accepted text, the amendment or
+implementation note lives *in the ADR itself* and is listed in
+[Divergence log](#divergence-log-amendments--implementation-notes) — an ADR that
+silently drifts from the code is worse than no ADR.
+
+- **21 ADRs**, all accepted, dated 2026-11-21 → 2026-12-13.
+- 5 carry amendments/notes that changed the decision's *shape* (0008, 0016, 0017, 0013, 0020).
+- 2 are accepted-but-unbuilt (0018: the flag exists, the macro is deferred to 6b;
+  0021: the pattern log format is specified, the formatter is not written).
+
+## Index by theme
+
+### Foundation — what kind of framework this is
+
+| # | Decision | Locks down | Shows up in code as |
+|---|---|---|---|
+| [0001](0001-auto-configuration-is-compile-time.md) | Auto-configuration is a compile-time concern (Cargo features + `cfg`) | "Starter" = feature group; conditional wiring = `#[cfg]` module composition; runtime decides *values*, never *which code exists* | `rust-boot-framework/Cargo.toml` features, `rust-boot-autoconfigure` modules, `compile_error!` data exclusions |
+| [0005](0005-web-substrate-axum-tower-tokio.md) | Web substrate: axum + tower + tokio (commit, do not abstract) | No web-framework abstraction layer | `rust-boot-web`, `ContextLayer`, `build_root_router` |
+| [0007](0007-distributed-registration-linkme.md) | Distributed registration via `linkme` | All registration is linkme slices with `__private` path redirects | `COMPONENTS`, `CONFIG_COMPONENTS`, `CONTROLLERS`, `HEALTH_INDICATORS`, `AUTOCONFIGURE_MODULES` |
+| [0014](0014-graph-validation-two-tier.md) | Graph validation: compile-time where possible, mandatory startup backstop | Duplicate/missing/cycle checked once, deterministically, before construction | `AppContext::assemble` (and exclusions flow through the *same* pass) |
+
+### Dependency injection & the registry
+
+| # | Decision | Locks down | Shows up in code as |
+|---|---|---|---|
+| [0003](0003-di-registry-is-compile-time.md) | DI is resolved at compile time | Greenfield registry (not `shaku`); no runtime container | `#[component]`, constructor injection, `Inject<T>` |
+| [0008](0008-runtime-singleton-store.md) | Runtime singleton store: `TypeId`-keyed Arc map | Store is internal + write-once; introspection reads descriptors, never downcasts instances. **Amended 2026-11-23: qualifier dimension removed — `TypeId` is the only identity** | `Store`, `AppContext::get::<T>()`, `/actuator/components` |
+| [0011](0011-handler-di-inject.md) | Handler DI: `Inject<T>` single-wrap, explicit marker | No nested inject sugar; edges validated at startup | `rust_boot_web::Inject`, `validate_controllers` |
+| [0019](0019-trait-object-di-seam-register-dyn-get-dyn.md) | Trait-object DI seam (`register_dyn`/`get_dyn`) | Builder-time trait objects live in a disjoint map keyed by the trait object's `TypeId` — the mock seam | `ContextBuilder::register_dyn`, `Inject<dyn Trait + Send + Sync>`, `TestApp::replace_dyn` |
+| [0015](0015-transaction-guard-txstate.md) | Transaction guard: shared `TxState<D>` in `rust-boot-data` | Integrations construct the guard; they do not define their own | `TxState<D: DataAccess>`, `SeaTx`, `SqlxTx` |
+
+### Data
+
+| # | Decision | Locks down | Shows up in code as |
+|---|---|---|---|
+| [0004](0004-orm-seaorm-default-pluggable.md) | ORM: SeaORM default, pluggable data-access abstraction | One default, no leaky multi-ORM surface | `DataAccess`, `CrudRepo`, `Migrator` |
+| [0010](0010-dataaccess-owned-tx-no-gat.md) | `DataAccess`: owned `Tx` + `&mut` threading, no GAT | Marker structs per backend (`SeaOrm`, `Sqlx<DB>`) with associated begin/commit/rollback | `rust-boot-data/src/lib.rs`, `SeaTx` |
+| [0017](0017-data-starters-parity-v1.md) | Data starter parity: sqlx + diesel ship in v1 alongside SeaORM | All three starters exist as crates. **Sequencing amended 2026-11-25: seaorm + sqlx in 6a, diesel re-sequenced (still stub)** | `data-seaorm`, `data-sqlx`, `data-diesel` (stub, `publish = false`) |
+| [0002](0002-transactions-guard-plus-experimental-macro.md) | Transactions: explicit guard (supported) + `#[transactional]` (experimental) | Guard is the primary API; macro is opt-in experimental | `TxState` shipped; macro see 0018 |
+| [0018](0018-transactional-macro-v1.md) | `#[transactional]` body-rewrite macro built in v1 (experimental) | Macro rewrites the body; no ambient executor | **Not built.** `experimental-transactional` feature exists in `rust-boot-macros` + umbrella but gates no code; deferred to 6b |
+
+### Request context, propagation & security
+
+| # | Decision | Locks down | Shows up in code as |
+|---|---|---|---|
+| [0006](0006-request-context-propagation.md) | Request context & cross-boundary propagation | Three separated concepts (context / carrier+propagator / task-local); capability crates split out of web | `RequestContext`, `ContextCarrier`, `DefaultPropagator`, `with_context` |
+| [0009](0009-boottask-propagation-transactional-verdict.md) | Child-task propagation via `BootTask`; ambient-executor idea dropped | `BootTask::spawn` propagates context, plain `tokio::spawn` does not | `rust-boot-core/src/task.rs`, `BootTask` |
+| [0012](0012-correlation-source-propagation-defaults.md) | Configurable correlation source + propagation defaults | Secure-by-default: metadata on, credentials/cookies off, whitelist empty | `PropagationPolicy`, `ContextConfig` (`#[config(prefix = "context")]`) |
+| [0016](0016-contextcarrier-http-independent.md) | `ContextCarrier` is HTTP-independent | Core stays HTTP-free. **Amended 2026-11-25: bindings ship as newtypes** (`HeaderMapCarrier`), since a direct impl would be an orphan violation | `carrier.rs` in web/http-client, `MessageHeaders` in messaging |
+| [0013](0013-secretstring-secrecy-crate.md) | `SecretString` via the `secrecy` crate | No hand-rolled secret wrapper. **Note 2026-11-26: two factual corrections** — `SecretString` *is* `Clone`; the real leak guard is `!Serialize` | `SecurityContext`, `SerializableSecret`, `/actuator/env` redaction |
+| [0020](0020-authentication-principal-jwt.md) | Authentication: `Principal` + `Authenticator` + `JwtAuthenticator` (feature `jwt`/`jwt-jwks`) | **Amends N5:** authentication and per-handler role guards are in scope; pointcut method security stays out. Exactly one key source (`jwks-url` \| `public-key` \| `secret`), alg allow-list, `none` rejected, 401 ≠ 403 | `Principal`, `Role`, `Authenticator`, `RequireAnyRole`, `require_authenticated`, `JwtConfig` |
+
+### Observability & logging
+
+| # | Decision | Locks down | Shows up in code as |
+|---|---|---|---|
+| [0021](0021-log-format-patterns.md) | Log line format is configuration: log4j-style patterns over `tracing-subscriber` | No logback XML layer; `FormatEvent` is the seam; parse-once, unknown token = startup error; `%X{field}` is the MDC analogue. **Accepted, not built** | `ObservabilityConfig.log_format`/`log_pattern`, `PatternFormat` (planned) |
+
+## Divergence log (amendments & implementation notes)
+
+Recorded in the ADRs; listed here so a reader can see where the code moved on.
+
+| ADR | Change | Date / increment |
+|---|---|---|
+| 0008 | Qualifier (`&'static str`) dimension removed from singleton keys — `TypeId`-only identity, which also made autoconfigure conditions TypeId-keyed | 2026-11-23, increment 5 refactor |
+| 0016 | Header bindings are newtype wrappers (`HeaderMapCarrier<'a>`), not `impl ContextCarrier for HeaderMap` — orphan rule | 2026-11-25, increment 7 |
+| 0017 | Diesel starter re-sequenced *within* v1 (still an ADR-0017 commitment, not a rejection) | 2026-11-25 |
+| 0013 | `secrecy 0.10`'s `SecretString` implements `Clone` (contrary to the original rationale); discipline is redaction + `!Serialize`, not non-clonability | 2026-11-26, increment 9 |
+| 0012 | Shipped config path nests correlation *inside* the policy: `context.propagation.correlation.*`, bound by one `ContextConfig` struct | 2026-11-28, increment 11 |
+| 0006 | `rust-boot-messaging` ships the contract (`MessageHeaders`, publish/consume, `LoopbackBus`); the credential rule now also covers the *inbound* direction; a broker remains v2 + ADR-gated | 2026-11-28, increment 12 |
+| 0018 | Accepted but unbuilt: the feature gate exists, the macro does not (deferred to 6b) | 2026-11-28, increment 13 audit |
+| 0020 | N5 narrowed, not removed: authentication (`Principal`/`Authenticator`/`JwtAuthenticator`) and per-handler role guards ship; pointcut-style method security remains out of scope | 2026-12-13, authentication increment |
+| 0020 | Opt-in request-local principal (`with_principal`) + method-level `#[pre_authorize]` body guard, so service signatures need no `&Principal`; the propagated `SecurityContext` is unchanged | 2026-12-13, sample parity |
+
+## Status vocabulary
+
+- **proposed** — under discussion; do not build against it.
+- **accepted** — decided and binding.
+- **accepted (amended …)** — changed after implementation reality; the amendment section in the file is authoritative.
+- **superseded by NNNN** — replaced; both files remain, the newer wins.
+
+---
+
+## Template
+
+Use `NNNN-title-with-dashes.md` for each decision file.
+
+```markdown
+# NNNN. Title
+
+- **Status:** proposed | accepted | superseded by NNNN
+- **Date:** YYYY-MM-DD
+
+## Context
+What forces are in play; the problem being solved.
+
+## Decision
+The change we're making.
+
+## Consequences
+What becomes easier/harder; risks; follow-ups.
+```

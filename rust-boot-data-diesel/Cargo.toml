@@ -1,0 +1,23 @@
+[package]
+name = "rust-boot-data-diesel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/rust-boot-data-diesel"
+# Stub crate (ADR-0017 sequencing): publishing an empty crate would claim the
+# name and hand users a crate with no API. Unpublish until the Diesel boundary
+# actually lands.
+publish = false
+description = "Diesel integration implementing the data boundary (diesel-async)."
+
+[dependencies]
+diesel = { workspace = true }
+diesel-async = { workspace = true }
+# see the workspace note: upstream feature gap, not our code
+futures-util = { workspace = true }
+
+rust-boot-data = { workspace = true }

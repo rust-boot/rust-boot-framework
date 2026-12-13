@@ -1,0 +1,45 @@
+[package]
+name = "sample-rust-boot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "ACME-style sample on rust-boot: Keycloak OIDC/JWKS, JWT relay, SQLite CRUD, mTLS downstream."
+publish = false
+
+[dependencies]
+rust-boot-framework = { workspace = true, features = [
+    "web",
+    "data-seaorm",
+    "actuator",
+    "security-jwt-jwks",
+] }
+rust-boot-core = { workspace = true }
+rust-boot-web = { workspace = true }
+rust-boot-security = { workspace = true }
+rust-boot-http-client = { workspace = true }
+rust-boot-data = { workspace = true }
+rust-boot-data-seaorm = { workspace = true }
+rust-boot-actuator = { workspace = true }
+rust-boot-observability = { workspace = true }
+
+axum = { workspace = true }
+tower-http = { workspace = true, features = ["cors"] }
+tokio = { workspace = true }
+sea-orm = { workspace = true }
+sea-orm-migration = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+validator = { workspace = true }
+reqwest = { workspace = true }
+base64 = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+
+[dev-dependencies]
+jsonwebtoken = { workspace = true }
+rust-boot-test = { workspace = true, features = ["web"] }

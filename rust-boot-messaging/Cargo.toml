@@ -1,0 +1,20 @@
+[package]
+name = "rust-boot-messaging"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/rust-boot-messaging"
+description = "ContextCarrier message-header binding + a dummy loopback transport (no broker in v1)."
+
+[dependencies]
+rust-boot-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }

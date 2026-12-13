@@ -1,0 +1,56 @@
+# rust-boot CI.
+#
+# Deliberately thin: every gate lives in ./ci.sh so a local run and CI cannot
+# drift. If you want to change what "green" means, change ci.sh — not this file.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: 1
+
+jobs:
+  # The full gate: fmt, clippy -D warnings, tests, the feature matrix, the
+  # data-starter mutual-exclusion negative check, packaging metadata, license
+  # files, rustdoc -D warnings, and the live web-demo smoke test.
+  ci:
+    name: Gates (stable)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: rust-boot-v1
+      - name: ci.sh
+        run: ./ci.sh --live
+
+  # MSRV. The version is read from Cargo.toml so the pin and the job can never
+  # disagree (increment-13 plan D1). Lint noise is not fatal here: an older
+  # rustc has a different clippy set, and this job asks one question — does the
+  # declared minimum actually build?
+  msrv:
+    name: MSRV
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read declared rust-version
+        id: msrv
+        run: echo "version=$(sed -n 's/^rust-version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.msrv.outputs.version }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: rust-boot-msrv
+      - run: cargo check --workspace --all-targets

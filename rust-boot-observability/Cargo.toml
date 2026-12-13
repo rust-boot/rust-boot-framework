@@ -1,0 +1,40 @@
+[package]
+name = "rust-boot-observability"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/rust-boot-observability"
+description = "Tracing/logging/OTel integration and correlation-id attachment."
+
+[dependencies]
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+opentelemetry = { workspace = true }
+opentelemetry_sdk = { workspace = true }
+opentelemetry-otlp = { workspace = true }
+metrics = { workspace = true }
+metrics-exporter-prometheus = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+secrecy = { workspace = true }
+
+rust-boot-core = { workspace = true }
+
+[dev-dependencies]
+serde = { workspace = true, features = ["derive"] }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+# in-memory span exporter for the bridge tests (plan §Risks: test seam)
+opentelemetry_sdk = { workspace = true, features = ["testing"] }
+# dev-cycle (allowed by cargo): the web/otel integration tests live HERE so
+# the in-memory exporter helpers stay out of the web crate.
+rust-boot-web = { workspace = true, features = ["otel"] }
+axum = { workspace = true }
+tower = { workspace = true }
+http-body-util = { workspace = true }
+metrics-exporter-prometheus = { workspace = true }

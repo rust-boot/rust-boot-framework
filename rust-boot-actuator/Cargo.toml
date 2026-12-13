@@ -1,0 +1,30 @@
+[package]
+name = "rust-boot-actuator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/rust-boot-actuator"
+description = "Operational endpoints (health/metrics/info/env/components), a thin layer over observability."
+
+[dependencies]
+axum = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+
+rust-boot-core = { workspace = true }
+rust-boot-observability = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+metrics = { workspace = true }
+
+linkme = { workspace = true }
+tower = { workspace = true }
+# Increment 12: the endpoint tests run on the test harness (isolated config +
+# in-process router) instead of hand-rolled oneshot ceremony. No cycle:
+# rust-boot-test's optional web dep does not point back at actuator.
+rust-boot-test = { workspace = true, features = ["web"] }

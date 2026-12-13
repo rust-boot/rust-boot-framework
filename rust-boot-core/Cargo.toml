@@ -1,0 +1,29 @@
+[package]
+name = "rust-boot-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/rust-boot-core"
+description = "Application context, compile-time component registry, lifecycle, request-context propagation."
+
+[dependencies]
+# re-exported so generated code can reach linkme (ADR-0007)
+linkme = { workspace = true }
+
+tokio = { workspace = true }
+figment = { workspace = true }
+serde = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }
+async-trait = { workspace = true }
+uuid = { workspace = true }
+secrecy = { workspace = true }
+
+rust-boot-macros = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

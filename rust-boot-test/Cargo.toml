@@ -1,0 +1,33 @@
+[package]
+name = "rust-boot-test"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/rust-boot-test"
+description = "Test slicing, partial-context harness, mock seams."
+
+[dependencies]
+rust-boot-core = { workspace = true }
+mockall = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+# The web slice (`TestApp::web_slice`, `serve()`, the in-process client).
+rust-boot-web = { workspace = true, optional = true }
+axum = { workspace = true, optional = true }
+tower = { workspace = true, optional = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+axum = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[features]
+default = []
+web = ["dep:rust-boot-web", "dep:axum", "dep:tower"]

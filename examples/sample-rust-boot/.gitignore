@@ -1,0 +1,13 @@
+# local SQLite database (when running outside Docker)
+acme.db
+acme.db-shm
+acme.db-wal
+
+# frontend build output
+frontend/node_modules/
+frontend/dist/
+
+# IDE / OS noise
+.idea/
+*.iml
+.DS_Store

@@ -1,0 +1,51 @@
+[package]
+name = "rust-boot-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/rust-boot-web"
+description = "axum + tower integration (server): routing, extractors, middleware, error mapping, ContextLayer."
+
+[dependencies]
+axum = { workspace = true }
+tower = { workspace = true }
+tower-http = { workspace = true }
+# increment 13: ProblemLayer reads (and only then rewrites) non-problem error
+# bodies; also used by tests to collect response bodies.
+http-body-util = { workspace = true }
+tokio = { workspace = true }
+http = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+validator = { workspace = true }
+tracing = { workspace = true }
+# D4/metrics: the facade only — recording is a no-op unless an app installs
+# a recorder via rust-boot-observability::init. Exposition is actuator's.
+metrics = { workspace = true }
+
+# ADR-0007: CONTROLLERS distributed slice + __private linkme re-export.
+linkme = { workspace = true }
+
+rust-boot-core = { workspace = true }
+rust-boot-macros = { workspace = true }
+
+# Increment 8: OTel request spans. Optional: `otel` pulls the bridge
+# (request_span + trace-id patching + .instrument). Off by default keeps
+# minimal-web builds unchanged; the umbrella `web` feature turns it on.
+rust-boot-observability = { workspace = true, optional = true }
+
+[features]
+otel = ["dep:rust-boot-observability"]
+
+[dev-dependencies]
+axum = { workspace = true }
+rust-boot-core = { workspace = true }
+tower = { workspace = true }           # ServiceExt::oneshot for the router test
+serde_json = { workspace = true }
+tokio = { workspace = true }

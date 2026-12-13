@@ -1,0 +1,47 @@
+[package]
+name = "rust-boot-security"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/rust-boot-security"
+description = "Authentication (Principal, Authenticator, JWT/JWKS) and bearer extractors (ADR-0013, ADR-0020)."
+
+[dependencies]
+axum = { workspace = true }
+http = { workspace = true }
+secrecy = { workspace = true }
+thiserror = { workspace = true }
+async-trait = { workspace = true }
+tokio = { workspace = true }
+
+# JWT verification (feature `jwt`) — optional so the default build stays
+# extraction-only (ADR-0020).
+jsonwebtoken = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+
+# JWKS over HTTP (feature `jwt-jwks`). A `JwksSource` impl can be supplied
+# instead, so this stays optional even for JWT users.
+reqwest = { workspace = true, optional = true }
+
+rust-boot-core = { workspace = true }
+rust-boot-web = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+serde_json = { workspace = true }
+# `ServiceExt::oneshot` for the `#[pre_authorize]` router tests (no socket).
+tower = { workspace = true }
+
+[features]
+default = []
+# Verification of JWTs into a `Principal`. Adds no HTTP capability: a static
+# public key / HMAC secret is enough; JWKS is the next feature up.
+jwt = ["dep:jsonwebtoken", "dep:base64", "dep:serde", "dep:serde_json"]
+# `jwks-url` support via the default `reqwest`-backed `JwksSource`.
+jwt-jwks = ["jwt", "dep:reqwest"]

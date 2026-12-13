@@ -1,0 +1,9 @@
+# Build output and local state of the sample apps
+target
+.git
+.github
+examples/sample-rust-boot/acme.db
+examples/sample-rust-boot/acme.db-shm
+examples/sample-rust-boot/acme.db-wal
+examples/sample-rust-boot/frontend/node_modules
+examples/sample-rust-boot/frontend/dist

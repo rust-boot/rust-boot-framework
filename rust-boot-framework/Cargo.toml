@@ -1,0 +1,74 @@
+[package]
+name = "rust-boot-framework"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/rust-boot-framework"
+description = "Umbrella facade for rust-boot: prelude, #[rust_boot_framework::main], feature taxonomy."
+
+[dependencies]
+rust-boot-core = { workspace = true }
+rust-boot-macros = { workspace = true }
+# Always linked: carries the data-* mutual exclusion and, per enabled
+# feature, the default-component modules (linkme CGUs pinned by the
+# hidden anchors in lib.rs).
+rust-boot-autoconfigure = { workspace = true }
+
+# optional starters (feature-gated — ADR-0001, HLD-01 §3)
+rust-boot-web = { workspace = true, optional = true }
+rust-boot-http-client = { workspace = true, optional = true }
+rust-boot-security = { workspace = true, optional = true }
+rust-boot-observability = { workspace = true, optional = true }
+rust-boot-data = { workspace = true, optional = true }
+rust-boot-data-seaorm = { workspace = true, optional = true }
+rust-boot-data-sqlx = { workspace = true, optional = true }
+rust-boot-data-diesel = { workspace = true, optional = true }
+rust-boot-actuator = { workspace = true, optional = true }
+rust-boot-messaging = { workspace = true, optional = true }
+rust-boot-test = { workspace = true, optional = true }
+
+[features]
+default = []
+
+# The starter taxonomy (HLD-02 §4, ADR-0017). "core" is always on.
+web = ["dep:rust-boot-web", "rust-boot-web/otel", "dep:rust-boot-security", "dep:rust-boot-observability"]
+http-client = [
+    "dep:rust-boot-http-client",
+    "dep:rust-boot-observability",
+    "rust-boot-autoconfigure/http-client",
+]
+security = ["dep:rust-boot-security"]
+# JWT authentication (ADR-0020). `security-jwt-jwks` adds the `reqwest`-backed
+# JWKS fetcher for `security.jwt.jwks-url`; a static public key/secret needs
+# only `security-jwt`.
+security-jwt = ["security", "rust-boot-security/jwt"]
+security-jwt-jwks = ["security-jwt", "rust-boot-security/jwt-jwks"]
+observability = ["dep:rust-boot-observability"]
+data = ["dep:rust-boot-data", "rust-boot-autoconfigure/data"]
+data-seaorm = [
+    "data",
+    "dep:rust-boot-data-seaorm",
+    "rust-boot-autoconfigure/data-seaorm",
+]
+data-sqlx = ["data", "dep:rust-boot-data-sqlx", "rust-boot-autoconfigure/data-sqlx"]
+data-diesel = [
+    "data",
+    "dep:rust-boot-data-diesel",
+    "rust-boot-autoconfigure/data-diesel",
+]
+actuator = ["dep:rust-boot-actuator", "observability"]
+messaging = ["dep:rust-boot-messaging"]
+test = ["dep:rust-boot-test"]
+# The harness's web tier (graph slicing + in-process `TestServer`) is opt-in, so
+# a data- or job-only crate can depend on `test` without pulling axum into its
+# dev tree.
+test-web = ["test", "web", "rust-boot-test/web"]
+experimental-transactional = ["rust-boot-macros/experimental-transactional"]
+
+# The three data starters are mutually exclusive (ADR-0017, lld/02 §1):
+# enforced by compile_error! in rust-boot-autoconfigure, whose features the
+# data-* features above map onto.
