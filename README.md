@@ -237,20 +237,21 @@ async fn orders_endpoint_rejects_oversized_qty() {
 
 ### Housekeeping
 
-- **MSRV is pinned at 1.89 and verified.** `rust-version` lives in
+- **MSRV is pinned at 1.94 and verified.** `rust-version` lives in
   `[workspace.package]` and every crate inherits it. The number is *derived*:
-  `uuid 1.29` — a direct `rust-boot-core` dependency — declares 1.89, and nothing
-  else in the non-target-gated graph asks for more. It is now also
-  **compile-verified**: `rustup run 1.89 cargo check --workspace --all-targets`
-  passes, and `ci.sh` + the CI `msrv` job re-check it (that job reads the version
-  from `Cargo.toml`, so the pin and the job cannot disagree).
+  `sqlx 0.9.1` (used by `sea-orm 2` and the sqlx adapter) and `sea-orm 2.0.4`
+  both declare 1.94, and nothing else in the resolved graph asks for more. It is
+  **compile-verified**: `cargo check --workspace --all-targets` passes on 1.94,
+  and `ci.sh` + the CI `msrv` job re-check it (that job reads the version from
+  `Cargo.toml`, so the pin and the job cannot disagree).
 - **CI is `./ci.sh`.** `.github/workflows/ci.yml` calls the same script, so local
   and CI cannot drift. One finding it caught that `cargo test --workspace` had
   been hiding: **`rust-boot-data-diesel` did not compile standalone** —
-  `diesel-async 0.5.2` uses `futures_util::try_join!` without enabling the feature
-  that provides it, and workspace feature unification masked the break. Fixed (an
-  explicit `futures-util` dependency), and the matrix now checks every member in
-  isolation, which is what a user's `cargo add` actually resolves.
+  `diesel-async 0.5.2` used `futures_util::try_join!` without enabling the feature
+  that provides it, and workspace feature unification masked the break.
+  `diesel-async 0.10` enables the futures-util features it needs itself, so the
+  explicit workaround is gone; the matrix still checks every member in isolation,
+  which is what a user's `cargo add` actually resolves.
 - **Licensing is real now.** The workspace declared `MIT OR Apache-2.0` while
   shipping no license text; `LICENSE-MIT` and `LICENSE-APACHE` are present, the
   latter fetched verbatim from apache.org and checksum-verified — license text is

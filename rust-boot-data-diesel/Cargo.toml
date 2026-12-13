@@ -17,7 +17,5 @@ description = "Diesel integration implementing the data boundary (diesel-async).
 [dependencies]
 diesel = { workspace = true }
 diesel-async = { workspace = true }
-# see the workspace note: upstream feature gap, not our code
-futures-util = { workspace = true }
 
 rust-boot-data = { workspace = true }

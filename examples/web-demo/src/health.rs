@@ -28,7 +28,7 @@ impl HealthIndicator for DbHealth {
             return ComponentHealth::down_with(m);
         };
         let stmt = Statement::from_string(DbBackend::Sqlite, "SELECT 1".to_owned());
-        match db.execute(stmt).await {
+        match db.execute_raw(stmt).await {
             Ok(_) => ComponentHealth::up(),
             Err(e) => {
                 let mut m = BTreeMap::new();

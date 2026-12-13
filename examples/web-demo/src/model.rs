@@ -63,7 +63,7 @@ pub mod migration {
                 Schema::new(backend).create_table_from_entity(orders::Entity),
                 Schema::new(backend).create_table_from_entity(audit::Entity),
             ] {
-                db.execute(backend.build(&stmt)).await?;
+                db.execute_raw(backend.build(&stmt)).await?;
             }
             Ok(())
         }

@@ -45,7 +45,7 @@ pub mod migration {
         async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
             let db = manager.get_connection();
             let backend = db.get_database_backend();
-            db.execute(
+            db.execute_raw(
                 backend.build(&Schema::new(backend).create_table_from_entity(items::Entity)),
             )
             .await?;

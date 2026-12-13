@@ -31,14 +31,12 @@ members = [
 version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-# MSRV is *derived*, not aspirational: `uuid 1.29.3` is a direct `rust-boot-core`
-# dependency and declares `rust-version = "1.89.0"`; every other non-target-gated
-# dependency in the resolved graph is <= 1.88 (tokio 1.85, axum 1.80, thiserror
-# 1.77, icu_*/sha2/darling 1.88). Windows- and loom-gated crates in the graph ask
-# for 1.95, which does not apply to the targets we build. Local toolchain is 1.90,
-# so 1.89 is the first job in `ci.sh`'s matrix that will actually prove it
-# (docs/plans/increment-13-release-polish.md D1).
-rust-version = "1.89"
+# MSRV is *derived*, not aspirational: `sqlx 0.9.1` (used by `sea-orm 2` and the
+# sqlx data adapter) and `sea-orm 2.0.4` both declare
+# `rust-version = "1.94.0"`, which is the highest floor in the resolved graph
+# (diesel-async 0.10 asks for 1.88). The 1.94 floor also clears the SQLite and
+# RSA advisories that the old sqlx 0.8 line pinned (cargo audit).
+rust-version = "1.94"
 authors = ["Saurabh Suman"]
 # Inferred from the git identity (no remote is configured on this checkout) — if
 # the public URL differs, this single block is the only place to fix it.
@@ -69,20 +67,18 @@ syn = { version = "2", features = ["full", "extra-traits"] }
 darling = "0.20"
 
 # ---- data (ADR-0004, 0017: SeaORM default + sqlx + diesel) ----
-sea-orm = { version = "1", default-features = false, features = [
+sea-orm = { version = "2", default-features = false, features = [
     "macros",
     "sqlx-postgres",
     "sqlx-sqlite",
     "runtime-tokio",
 ] }
-sqlx = { version = "0.8", features = ["runtime-tokio"] }
-diesel = { version = "2", features = ["postgres"] }
-diesel-async = { version = "0.5", features = ["postgres"] }
-# diesel-async 0.5.2 uses futures_util::try_join! but does not enable the
-# feature that provides it; the workspace-wide build hides this, a standalone
-# `cargo check -p rust-boot-data-diesel` does not (increment 13 CI finding).
-futures-util = { version = "0.3", features = ["std", "async-await-macro"] }
-sea-orm-migration = { version = "1", default-features = false }
+sqlx = { version = "0.9", features = ["runtime-tokio"] }
+# diesel-async 0.10 tracks diesel 2.4 and enables the futures-util features it
+# needs itself (the old 0.5.2 feature-gap workaround is gone).
+diesel = { version = "2.4", features = ["postgres"] }
+diesel-async = { version = "0.10", features = ["postgres"] }
+sea-orm-migration = { version = "2", default-features = false }
 
 # ---- http client (ADR-0006) ----
 reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
@@ -102,7 +98,7 @@ metrics-exporter-prometheus = { version = "0.18", default-features = false }
 secrecy = { version = "0.10", features = ["serde"] }
 # JWT verification is opt-in (`rust-boot-security` feature `jwt`). `rust_crypto`
 # is the pure-Rust provider (no aws-lc/CMake in the build); 12.x's MSRV is 1.88,
-# below the workspace's 1.89.
+# below the workspace's 1.94.
 jsonwebtoken = { version = "12", default-features = false, features = ["use_pem", "rust_crypto"] }
 base64 = "0.22"
 
