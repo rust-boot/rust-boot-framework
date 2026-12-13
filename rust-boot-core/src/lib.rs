@@ -8,7 +8,7 @@
 //! ADR-0014 (two-tier validation), ADR-0016 (HTTP-independent core),
 //! ADR-0019 (trait-object DI seam).
 //!
-//! Design: [`docs/lld/01-rust-boot-core.md`].
+//! Design: `docs/lld/01-rust-boot-core.md`.
 //!
 //! # Status
 //!

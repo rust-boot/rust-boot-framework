@@ -204,11 +204,18 @@ fi
 
 if [ "$LIVE" = "1" ]; then
   step "live smoke: web-demo boots and serves"
+  # Warm the binary target first: nothing earlier in CI links it, so a cold
+  # `cargo run` can spend the whole readiness window compiling. The window below
+  # must measure server startup, not the build (CI failed exactly that way).
+  if ! cargo build -q -p web-demo; then
+    fail "web-demo did not build"
+  fi
   LOG=$(mktemp)
   cargo run -q -p web-demo >"$LOG" 2>&1 &
   DEMO=$!
   ready=0
-  for _ in $(seq 1 120); do
+  # 60s (240 x 0.25s): generous for slow runners; a warm `cargo run` needs ~1s.
+  for _ in $(seq 1 240); do
     if curl -fsS -o /dev/null localhost:3000/hello/probe 2>/dev/null; then ready=1; break; fi
     sleep 0.25
   done

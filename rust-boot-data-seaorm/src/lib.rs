@@ -13,8 +13,8 @@
 //! integration-side by design (ADR-0004 §Decision.4) and lands in Increment
 //! 6b — no proc-macros here yet.
 //!
-//! Design: [`docs/lld/04-rust-boot-data.md`] and
-//! [`docs/plans/increment-6a-data.md`] (R1–R4).
+//! Design: `docs/lld/04-rust-boot-data.md` and
+//! `docs/plans/increment-6a-data.md` (R1–R4).
 
 mod data_access;
 mod migrate;

@@ -22,8 +22,8 @@
 //! (reqwest semantics); call `error_for_status()` or map to
 //! `AppError::Upstream` at the app edge.
 //!
-//! Design: [`docs/lld/07-rust-boot-http-client.md`] and
-//! [`docs/plans/increment-7-http-client.md`].
+//! Design: `docs/lld/07-rust-boot-http-client.md` and
+//! `docs/plans/increment-7-http-client.md`.
 
 mod carrier;
 mod client;

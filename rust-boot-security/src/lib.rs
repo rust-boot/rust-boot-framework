@@ -58,8 +58,8 @@
 //! header value as `incoming` (raw forwarding re-emits it byte-identical,
 //! which is correct for pass-through).
 //!
-//! Design: [`docs/hld/04-context-propagation.md`] §2, ADR-0006 §2,
-//! ADR-0013, ADR-0020, and [`docs/plans/increment-9-security.md`].
+//! Design: `docs/hld/04-context-propagation.md` §2, ADR-0006 §2,
+//! ADR-0013, ADR-0020, and `docs/plans/increment-9-security.md`.
 
 mod authn;
 mod bearer;

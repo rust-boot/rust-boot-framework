@@ -14,8 +14,8 @@
 //! flag. `#[transactional]` body-rewriting (ADR-0018) targets `TxState` and
 //! ships separately behind `experimental-transactional`.
 //!
-//! Design: [`docs/lld/04-rust-boot-data.md`] and
-//! [`docs/plans/increment-6a-data.md`].
+//! Design: `docs/lld/04-rust-boot-data.md` and
+//! `docs/plans/increment-6a-data.md`.
 
 mod data_access;
 mod error;
