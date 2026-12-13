@@ -16,8 +16,8 @@
 //! sea-orm and mockall in one namespace and make an app's dependency surface
 //! unknowable — the taxonomy is the point, the namespace is not.
 //!
-//! Design: [`docs/hld/01-architecture-overview.md`],
-//! [`docs/hld/02-core-abstractions.md`].
+//! Design: `docs/hld/01-architecture-overview.md`,
+//! `docs/hld/02-core-abstractions.md`.
 
 pub use rust_boot_core::{async_trait, ExposeSecret, SecretString};
 pub use rust_boot_core::{

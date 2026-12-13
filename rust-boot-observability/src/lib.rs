@@ -21,8 +21,8 @@
 //! the *only* trace-id store; web and http-client read context, never a
 //! parallel map.
 //!
-//! Design: [`docs/lld/08-rust-boot-observability.md`] and
-//! [`docs/plans/increment-8-observability.md`].
+//! Design: `docs/lld/08-rust-boot-observability.md` and
+//! `docs/plans/increment-8-observability.md`.
 
 mod config;
 mod init;

@@ -6,7 +6,6 @@ license.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 repository.workspace = true
-homepage.workspace = true
 documentation = "https://docs.rs/rust-boot-security"
 description = "Authentication (Principal, Authenticator, JWT/JWKS) and bearer extractors (ADR-0013, ADR-0020)."
 

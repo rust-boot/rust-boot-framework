@@ -66,7 +66,7 @@ async fn memory_db() -> DatabaseConnection {
     let db = SeaOrm::connect("sqlite::memory:").await.unwrap();
     let backend = db.get_database_backend();
     let create = Schema::new(backend).create_table_from_entity(orders_ent::Entity);
-    db.execute(backend.build(&create)).await.unwrap();
+    db.execute_raw(backend.build(&create)).await.unwrap();
     db
 }
 
@@ -220,7 +220,7 @@ impl MigrationTrait for CreateProducts {
         let db = manager.get_connection();
         let backend = db.get_database_backend();
         let create = Schema::new(backend).create_table_from_entity(products::Entity);
-        db.execute(backend.build(&create)).await?;
+        db.execute_raw(backend.build(&create)).await?;
         Ok(())
     }
 }

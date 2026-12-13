@@ -6,7 +6,6 @@ license.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 repository.workspace = true
-homepage.workspace = true
 documentation = "https://docs.rs/rust-boot-messaging"
 description = "ContextCarrier message-header binding + a dummy loopback transport (no broker in v1)."
 

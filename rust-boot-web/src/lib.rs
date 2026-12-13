@@ -4,7 +4,7 @@
 //! (ADR-0011 + ADR-0019); `ContextLayer` for incoming header extraction
 //! (ADR-0006 §4); `AppError` → RFC 7807 `ProblemDetail` (HLD-03 §2.1).
 //!
-//! Design: [`docs/lld/03-rust-boot-web.md`]. Reconciliation with the TypeId-only
+//! Design: `docs/lld/03-rust-boot-web.md`. Reconciliation with the TypeId-only
 //! DI + ADR-0019 seams is recorded in the ADR-0011 addendum
 //! (`docs/decisions/0011-handler-di-inject.md`).
 //!

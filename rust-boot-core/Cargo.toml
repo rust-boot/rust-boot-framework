@@ -6,7 +6,6 @@ license.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 repository.workspace = true
-homepage.workspace = true
 documentation = "https://docs.rs/rust-boot-core"
 description = "Application context, compile-time component registry, lifecycle, request-context propagation."
 

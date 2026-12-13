@@ -6,7 +6,6 @@ license.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 repository.workspace = true
-homepage.workspace = true
 description = "ACME-style sample on rust-boot: Keycloak OIDC/JWKS, JWT relay, SQLite CRUD, mTLS downstream."
 publish = false
 

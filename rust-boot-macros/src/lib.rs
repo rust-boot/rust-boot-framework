@@ -615,7 +615,7 @@ pub fn pre_authorize(attr: TokenStream, item: TokenStream) -> TokenStream {
         #guard.check(&__rust_boot_principal)?;
         #original_body
     });
-    func.block = Box::new(guarded);
+    *func.block = guarded;
 
     quote!(#func).into()
 }

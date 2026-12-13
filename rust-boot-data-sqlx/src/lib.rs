@@ -11,7 +11,7 @@
 //! (sqlx's `query!` macros stay behind sqlx, not a rust-boot abstraction —
 //! ADR-0004 §Decision.2: the boundary never abstracts query building).
 //!
-//! Design: [`docs/plans/increment-6a-data.md`] (R1).
+//! Design: `docs/plans/increment-6a-data.md` (R1).
 
 mod data_access;
 
