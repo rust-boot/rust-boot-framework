@@ -41,7 +41,6 @@ authors = ["Saurabh Suman"]
 # Inferred from the git identity (no remote is configured on this checkout) — if
 # the public URL differs, this single block is the only place to fix it.
 repository = "https://github.com/rust-boot/rust-boot"
-homepage = "https://github.com/rust-boot/rust-boot"
 
 [workspace.dependencies]
 # ---- async runtime ----

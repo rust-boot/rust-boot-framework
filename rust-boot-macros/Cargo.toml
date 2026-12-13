@@ -6,7 +6,6 @@ license.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 repository.workspace = true
-homepage.workspace = true
 documentation = "https://docs.rs/rust-boot-macros"
 description = "Proc macros: #[component], #[controller], #[transactional], #[config], #[rust_boot_framework::main]."
 

@@ -6,7 +6,6 @@ license.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 repository.workspace = true
-homepage.workspace = true
 documentation = "https://docs.rs/rust-boot-web"
 description = "axum + tower integration (server): routing, extractors, middleware, error mapping, ContextLayer."
 

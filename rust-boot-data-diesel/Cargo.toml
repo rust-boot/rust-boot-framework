@@ -6,7 +6,6 @@ license.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 repository.workspace = true
-homepage.workspace = true
 documentation = "https://docs.rs/rust-boot-data-diesel"
 # Stub crate (ADR-0017 sequencing): publishing an empty crate would claim the
 # name and hand users a crate with no API. Unpublish until the Diesel boundary
