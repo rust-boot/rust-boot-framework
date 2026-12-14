@@ -3281,7 +3281,6 @@ dependencies = [
  "rust-boot-autoconfigure",
  "rust-boot-core",
  "rust-boot-data",
- "rust-boot-data-diesel",
  "rust-boot-data-seaorm",
  "rust-boot-data-sqlx",
  "rust-boot-http-client",

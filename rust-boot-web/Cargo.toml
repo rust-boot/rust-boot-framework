@@ -44,7 +44,6 @@ otel = ["dep:rust-boot-observability"]
 
 [dev-dependencies]
 axum = { workspace = true }
-rust-boot-core = { workspace = true }
 tower = { workspace = true }           # ServiceExt::oneshot for the router test
 serde_json = { workspace = true }
 tokio = { workspace = true }

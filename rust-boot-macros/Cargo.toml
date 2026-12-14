@@ -28,9 +28,9 @@ experimental-transactional = []
 # `#[distributed_slice]` (linkme's expansion references `::linkme`) — hence its
 # presence here for the test binaries.
 [dev-dependencies]
-rust-boot-core = { workspace = true }
-rust-boot-security = { workspace = true }
-rust-boot-web = { workspace = true }
+rust-boot-core = { path = "../rust-boot-core" }
+rust-boot-security = { path = "../rust-boot-security" }
+rust-boot-web = { path = "../rust-boot-web" }
 linkme = { workspace = true }
 tokio = { workspace = true }
 serde = { workspace = true }

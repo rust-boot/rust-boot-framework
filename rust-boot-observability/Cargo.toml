@@ -32,7 +32,7 @@ serde_json = { workspace = true }
 opentelemetry_sdk = { workspace = true, features = ["testing"] }
 # dev-cycle (allowed by cargo): the web/otel integration tests live HERE so
 # the in-memory exporter helpers stay out of the web crate.
-rust-boot-web = { workspace = true, features = ["otel"] }
+rust-boot-web = { path = "../rust-boot-web", features = ["otel"] }
 axum = { workspace = true }
 tower = { workspace = true }
 http-body-util = { workspace = true }

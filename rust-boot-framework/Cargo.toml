@@ -25,7 +25,6 @@ rust-boot-observability = { workspace = true, optional = true }
 rust-boot-data = { workspace = true, optional = true }
 rust-boot-data-seaorm = { workspace = true, optional = true }
 rust-boot-data-sqlx = { workspace = true, optional = true }
-rust-boot-data-diesel = { workspace = true, optional = true }
 rust-boot-actuator = { workspace = true, optional = true }
 rust-boot-messaging = { workspace = true, optional = true }
 rust-boot-test = { workspace = true, optional = true }
@@ -54,11 +53,7 @@ data-seaorm = [
     "rust-boot-autoconfigure/data-seaorm",
 ]
 data-sqlx = ["data", "dep:rust-boot-data-sqlx", "rust-boot-autoconfigure/data-sqlx"]
-data-diesel = [
-    "data",
-    "dep:rust-boot-data-diesel",
-    "rust-boot-autoconfigure/data-diesel",
-]
+data-diesel = ["data", "rust-boot-autoconfigure/data-diesel"]
 actuator = ["dep:rust-boot-actuator", "observability"]
 messaging = ["dep:rust-boot-messaging"]
 test = ["dep:rust-boot-test"]

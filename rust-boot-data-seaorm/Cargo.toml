@@ -18,4 +18,4 @@ rust-boot-data = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true }
-rust-boot-core = { workspace = true }
+rust-boot-core = { path = "../rust-boot-core" }
