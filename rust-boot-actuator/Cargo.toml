@@ -26,4 +26,4 @@ tower = { workspace = true }
 # Increment 12: the endpoint tests run on the test harness (isolated config +
 # in-process router) instead of hand-rolled oneshot ceremony. No cycle:
 # rust-boot-test's optional web dep does not point back at actuator.
-rust-boot-test = { workspace = true, features = ["web"] }
+rust-boot-test = { path = "../rust-boot-test", features = ["web"] }
