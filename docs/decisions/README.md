@@ -59,7 +59,7 @@ silently drifts from the code is worse than no ADR.
 
 | # | Decision | Locks down | Shows up in code as |
 |---|---|---|---|
-| [0021](0021-log-format-patterns.md) | Log line format is configuration: log4j-style patterns over `tracing-subscriber` | No logback XML layer; `FormatEvent` is the seam; parse-once, unknown token = startup error; `%X{field}` is the MDC analogue. **Accepted, not built** | `ObservabilityConfig.log_format`/`log_pattern`, `PatternFormat` (planned) |
+| [0021](0021-log-format-patterns.md) | Log line format is configuration: log4j-style patterns over `tracing-subscriber` | No logback XML layer; `FormatEvent` is the seam; parse-once, unknown token = startup error; `%X{field}` is the MDC analogue. **Built 2026-12-18** | `ObservabilityConfig.log_format`/`log_pattern`, `PatternFormat`, `ObservabilityError::BadPattern` |
 
 ## Divergence log (amendments & implementation notes)
 

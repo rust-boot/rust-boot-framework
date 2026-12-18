@@ -19,6 +19,7 @@ opentelemetry-otlp = { workspace = true }
 metrics = { workspace = true }
 metrics-exporter-prometheus = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 secrecy = { workspace = true }
 
@@ -27,7 +28,6 @@ rust-boot-core = { workspace = true }
 [dev-dependencies]
 serde = { workspace = true, features = ["derive"] }
 tokio = { workspace = true }
-serde_json = { workspace = true }
 # in-memory span exporter for the bridge tests (plan §Risks: test seam)
 opentelemetry_sdk = { workspace = true, features = ["testing"] }
 # dev-cycle (allowed by cargo): the web/otel integration tests live HERE so

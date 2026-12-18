@@ -40,6 +40,11 @@ data:
 observability:
   # Service name stamped on spans/logs.
   service_name: web-demo
+  # Log line shape (ADR-0021): full (default) | compact | pretty | json | pattern.
+  # An explicit log_format wins over the legacy json_logs flag. The pattern
+  # language is the documented log4j subset; an unknown token aborts startup.
+  # log_format: pattern
+  # log_pattern: "%d{ISO8601} %-5p [%t] %X{trace_id} - %m%n"
 
 http-client:
   # Outbound request timeout, milliseconds (auto-configured BootHttpClient).

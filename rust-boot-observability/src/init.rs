@@ -6,7 +6,8 @@ use tracing_subscriber::layer::{Layer, SubscriberExt};
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::EnvFilter;
 
-use crate::config::ObservabilityConfig;
+use crate::config::{LogFormat, ObservabilityConfig};
+use crate::format::{PatternError, PatternFormat};
 use crate::metrics::install_recorder;
 
 /// Pipeline installation failure.
@@ -19,6 +20,10 @@ pub enum ObservabilityError {
     /// The OTLP exporter could not be constructed.
     #[error("otlp exporter: {0}")]
     Otlp(String),
+    /// `observability.log-pattern` is malformed or names an unknown token
+    /// (ADR-0021: a startup error, never a silently dropped segment).
+    #[error("bad log pattern: {0}")]
+    BadPattern(#[from] PatternError),
 }
 
 /// Handle returned by [`init`]: shuts down the SDK provider (flushing
@@ -92,10 +97,35 @@ pub fn init_with(
         .or_else(|_| EnvFilter::try_new(&config.log_filter))
         .unwrap_or_else(|_| EnvFilter::new("info"));
 
-    let fmt: Box<dyn Layer<tracing_subscriber::Registry> + Send + Sync> = if config.json_logs {
-        Box::new(tracing_subscriber::fmt::layer().json().with_filter(filter))
-    } else {
-        Box::new(tracing_subscriber::fmt::layer().with_filter(filter))
+    // ADR-0021: the line shape is configuration. `json_logs` remains a
+    // back-compat alias; an explicit `log_format` wins (`resolved_log_format`).
+    let fmt: Box<dyn Layer<tracing_subscriber::Registry> + Send + Sync> = match config
+        .resolved_log_format()
+    {
+        LogFormat::Json => Box::new(tracing_subscriber::fmt::layer().json().with_filter(filter)),
+        LogFormat::Compact => Box::new(
+            tracing_subscriber::fmt::layer()
+                .compact()
+                .with_filter(filter),
+        ),
+        LogFormat::Pretty => Box::new(
+            tracing_subscriber::fmt::layer()
+                .pretty()
+                .with_filter(filter),
+        ),
+        LogFormat::Pattern => {
+            // Parse-once at init; unknown tokens fail here, before the
+            // subscriber is installed. JsonFields stores span fields as a
+            // JSON object (merging `span.record`), which `%X{field}` reads.
+            let format = PatternFormat::parse(&config.log_pattern)?;
+            Box::new(
+                tracing_subscriber::fmt::layer()
+                    .event_format(format)
+                    .fmt_fields(tracing_subscriber::fmt::format::JsonFields::new())
+                    .with_filter(filter),
+            )
+        }
+        LogFormat::Full => Box::new(tracing_subscriber::fmt::layer().with_filter(filter)),
     };
 
     let tracer = provider.tracer(config.service_name.clone());
@@ -121,6 +151,12 @@ mod tests {
         assert_eq!(c.log_filter, "info");
         assert!(!c.json_logs);
         assert!(c.otlp_endpoint.is_none(), "export off unless configured");
+        assert_eq!(
+            c.resolved_log_format(),
+            LogFormat::Full,
+            "full is the default"
+        );
+        assert_eq!(c.log_pattern, crate::config::DEFAULT_LOG_PATTERN);
     }
 
     #[test]
@@ -129,7 +165,31 @@ mod tests {
             serde_json::from_str(r#"{"service-name":"svc-a","json-logs":true}"#).unwrap();
         assert_eq!(c.service_name, "svc-a");
         assert!(c.json_logs);
+        assert_eq!(
+            c.resolved_log_format(),
+            LogFormat::Json,
+            "json_logs stays a back-compat alias"
+        );
         let c = serde_json::from_str("{}").unwrap();
         let _: ObservabilityConfig = c;
+    }
+
+    #[test]
+    fn config_binds_log_format_and_pattern() {
+        let c: ObservabilityConfig =
+            serde_json::from_str(r#"{"log-format":"pattern","log-pattern":"%m%n"}"#).unwrap();
+        assert_eq!(c.log_format, Some(LogFormat::Pattern));
+        assert_eq!(c.resolved_log_format(), LogFormat::Pattern);
+        assert_eq!(c.log_pattern, "%m%n");
+
+        // An explicit log_format wins over the legacy alias.
+        let c: ObservabilityConfig =
+            serde_json::from_str(r#"{"json-logs":true,"log-format":"compact"}"#).unwrap();
+        assert_eq!(c.resolved_log_format(), LogFormat::Compact);
+
+        // Strict section: a misspelled key is a startup error.
+        let err = serde_json::from_str::<ObservabilityConfig>(r#"{"log-formatt":"json"}"#)
+            .expect_err("unknown keys abort startup");
+        assert!(err.to_string().contains("unknown field"), "{err}");
     }
 }

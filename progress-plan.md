@@ -934,11 +934,11 @@ noise in `rust-boot-macros` fakes was silenced with a stated reason, not tolerat
    current code. §4.1 (clippy counts), §4.4 (camelCase relaxed binding), §3.1
    (release/LTO + wasm exposure) and §5's roadmap advice are **unaudited** — a
    dedicated re-verification pass, not part of any feature increment.
-6. **TODO (2026-12-13) — config-driven log format** (ADR-0021, LLD-08 §6): add
+6. **DONE (2026-12-18) — config-driven log format** (ADR-0021, LLD-08 §6):
    `observability.log-format` (`full|compact|pretty|json|pattern`) and
    `observability.log-pattern` (log4j subset: `%d`, `%-5p`, `%t`, `%m`, `%n`,
-   `%s`, `%X{field}`) to `ObservabilityConfig`, implemented as a parse-once
-   `FormatEvent` in a new `rust-boot-observability/src/format.rs`; unknown token
-   = startup error. Then make the example binaries bind `observability.*` from
-   `application.yml` before `init` (today `main.rs` hardcodes it). Tests: parser
-   units, scoped-subscriber render, strict-config binding. **Not started.**
+   `%s`, `%X{field}`) bound by `ObservabilityConfig`, implemented as a
+   parse-once `FormatEvent` in `rust-boot-observability/src/format.rs`; unknown
+   token = startup error. The example binaries now bind `observability.*` from
+   `application.yml` before `init`. Tests: parser units, scoped-subscriber
+   render, strict-config binding.

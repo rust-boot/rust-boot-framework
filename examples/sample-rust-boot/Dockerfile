@@ -1,7 +1,7 @@
 # ---------- build stage ----------
 # Build context is the rust-boot workspace root: this sample depends on the
 # framework crates by path.
-FROM rust:1.90-bookworm AS build
+FROM rust:1.100.1-bookworm AS build
 WORKDIR /workspace
 
 COPY . .

@@ -25,12 +25,14 @@
 //! `docs/plans/increment-8-observability.md`.
 
 mod config;
+mod format;
 mod init;
 mod metrics;
 mod redact;
 mod span;
 
-pub use config::ObservabilityConfig;
+pub use config::{LogFormat, ObservabilityConfig, DEFAULT_LOG_PATTERN};
+pub use format::{PatternError, PatternFormat};
 pub use init::{build_provider, init, init_with, ObservabilityError, ObservabilityGuard};
 pub use metrics::{install_recorder, prometheus_scrape};
 pub use redact::{serialize_opt_secret_redacted, serialize_secret_redacted};

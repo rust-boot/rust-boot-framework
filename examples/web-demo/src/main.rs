@@ -18,15 +18,16 @@ async fn main() -> std::process::ExitCode {
     // every request span are captured. Deliberately in the *binary*, not the
     // library: subscriber/recorder installation is once-per-process, so a test
     // that imported it from `web_demo::builder()` would fight its siblings.
-    // No otlp-endpoint ⇒ local-only tracing (spans still carry real W3C ids —
-    // increment-8 plan D7). RUST_LOG overrides the filter.
-    let _obs = rust_boot_observability::init(&rust_boot_observability::ObservabilityConfig {
-        service_name: "web-demo".into(),
-        ..Default::default()
-    })
-    .expect("observability pipeline installs");
+    // ADR-0021: the pipeline's shape comes from `observability.*` in
+    // application.yml (env/CLI overrides included) instead of a hardcoded
+    // struct. No otlp-endpoint ⇒ local-only tracing (spans still carry real W3C
+    // ids — increment-8 plan D7). RUST_LOG overrides the filter.
+    let config = web_demo::config();
+    let obs: rust_boot_observability::ObservabilityConfig =
+        config.extract_prefix("observability").unwrap_or_default();
+    let _obs = rust_boot_observability::init(&obs).expect("observability pipeline installs");
 
-    match rust_boot_framework::run_with(web_demo::builder().await, serve).await {
+    match rust_boot_framework::run_with(web_demo::builder_with(config).await, serve).await {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {
             // `ExitCode`, not `std::process::exit`: exit() skips destructors, and

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Config-driven log line formatting (ADR-0021, LLD-08 §6):
+  `observability.log-format` (`full|compact|pretty|json|pattern`) and
+  `observability.log-pattern` (log4j subset), with `PatternFormat` as the
+  `FormatEvent` seam. Unknown pattern tokens fail startup
+  (`ObservabilityError::BadPattern`); `json_logs` remains a back-compat alias.
+  The example binaries now bind `observability.*` from `application.yml`.
+
 ## [0.1.0](https://github.com/rust-boot/rust-boot-framework/releases/tag/rust-boot-observability-v0.1.0) - 2026-12-13
 
 ### Other
