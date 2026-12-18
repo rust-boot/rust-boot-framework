@@ -1,7 +1,7 @@
 //! Config-driven log line formatting: a small log4j-style pattern language
 //! rendered as a [`FormatEvent`] (ADR-0021, LLD-08 §6).
 //!
-//! The pattern is parsed **once** at [`init`](crate::init); an unknown token is
+//! The pattern is parsed **once** at [`init`](crate::init()); an unknown token is
 //! a startup error, never a silently dropped segment. Supported tokens:
 //!
 //! | Token | Meaning |
