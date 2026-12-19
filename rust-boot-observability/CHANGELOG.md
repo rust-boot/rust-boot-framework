@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/rust-boot/rust-boot-framework/compare/rust-boot-observability-v0.1.0...rust-boot-observability-v0.2.0) - 2026-12-19
+
+### Added
+
+- implement config-driven log formatting with patterns
+
+### Other
+
+- update rust-boot framework repository metadata documentation and docstrings
+- fix broken intra-doc link in format module documentation
+
 ### Added
 
 - Config-driven log line formatting (ADR-0021, LLD-08 §6):
