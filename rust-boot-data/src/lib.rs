@@ -11,11 +11,8 @@
 //!
 //! [`CrudRepo`] is the ORM-agnostic repository seam; [`Migrator`] +
 //! [`DataConfig`] cover startup migrations behind the `data.migrate_on_start`
-//! flag. `#[transactional]` body-rewriting (ADR-0018) targets `TxState` and
-//! ships separately behind `experimental-transactional`.
-//!
-//! Design: `docs/lld/04-rust-boot-data.md` and
-//! `docs/plans/increment-6a-data.md`.
+//! flag. Declarative `#[transactional]` macro support is planned (not yet
+//! implemented); [`TxState`] is the supported transaction API.
 
 mod data_access;
 mod error;

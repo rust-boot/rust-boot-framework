@@ -9,12 +9,9 @@
 //! `sea-orm-migration`'s `MigratorTrait` to the framework
 //! [`Migrator`](rust_boot_data::Migrator) trait.
 //!
-//! Query-derivation sugar (`#[sea_repository]`, `#[finders]`) stays
-//! integration-side by design (ADR-0004 §Decision.4) and lands in Increment
-//! 6b — no proc-macros here yet.
-//!
-//! Design: `docs/lld/04-rust-boot-data.md` and
-//! `docs/plans/increment-6a-data.md` (R1–R4).
+//! Query-derivation macros (`#[sea_repository]`, `#[finders]`) are planned for
+//! a future release — use [`SeaCrudRepo`] or SeaORM queries directly over
+//! [`SeaTx::executor`](rust_boot_data::TxState::executor).
 
 mod data_access;
 mod migrate;

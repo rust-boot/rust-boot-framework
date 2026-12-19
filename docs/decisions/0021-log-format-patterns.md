@@ -1,6 +1,6 @@
 # 0021. Config-driven log line formatting (log4j-style patterns over `tracing-subscriber`)
 
-- **Status:** accepted (not yet built)
+- **Status:** accepted (built 2026-12-18)
 - **Date:** 2026-12-13
 - **Amends:** ADR-0006 §5 (observability integrates; the log line format is configuration, not code), LLD-08 §1/§5.
 
@@ -47,12 +47,14 @@ binary binds it before installing the subscriber.
 ```rust
 pub enum LogFormat { Full, Compact, Pretty, Json, Pattern } // default Full
 
-pub log_format: LogFormat,
+pub log_format: Option<LogFormat>, // None = legacy: json_logs, else Full
 pub log_pattern: String, // default "%d{ISO8601} %-5p %t - %m%n"; used only for Pattern
 ```
 
-`json_logs` remains as a back-compat alias; `log_format` wins when both are set.
-`full` is the default, so existing apps are unchanged.
+`json_logs` remains as a back-compat alias; `log_format` wins when both are set
+(`resolved_log_format()` centralizes the precedence). `Option` is what makes
+"was it set?" distinguishable from the `Full` default. `full` is the default,
+so existing apps are unchanged.
 
 ### 2. Pattern language (log4j subset)
 
@@ -144,5 +146,10 @@ let _obs = rust_boot_observability::init(&obs)?;
 
 ## Implementation note
 
-Not built yet (2026-12-13). Tracked as a TODO in `progress-plan.md` §8 and
-LLD-08 §6.
+Built 2026-12-18: `rust-boot-observability/src/format.rs` (`PatternFormat` +
+`PatternError`), `LogFormat`/`log_format`/`log_pattern` in
+`ObservabilityConfig`, `ObservabilityError::BadPattern`, `JsonFields` wired for
+`%X{field}` (so `span.record` after creation is visible), and the example
+binaries binding `observability.*` from `application.yml`. Tests: parser units,
+scoped-subscriber render assertions, strict-config binding, and the
+bad-pattern-before-install check in `pipeline_smoke`.

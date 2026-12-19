@@ -193,8 +193,7 @@ entry (`http-client`).
 - **`ObservabilityConfig` shape** — resolved: `{ service_name, log_filter,
   json_logs, otlp_endpoint }`, bound via `#[config(prefix = "observability")]`.
   A sampling knob is deliberately absent (see below). ADR-0021 adds
-  `log_format`/`log_pattern` for config-driven line formatting (§6, not yet
-  built).
+  `log_format`/`log_pattern` for config-driven line formatting (§6, shipped).
 - **OTLP transport** — resolved: HTTP via reqwest (no gRPC/tonic in the tree),
   endpoint-gated; local provider always installed so W3C ids exist regardless.
 - **Metrics hook** — resolved: Prometheus recorder installed once in `init`;
@@ -214,22 +213,24 @@ entry (`http-client`).
 
 ---
 
-## 6. Log line format (ADR-0021) — planned, not built
+## 6. Log line format (ADR-0021) — shipped 2026-12-18
 
-> **Status (2026-12-13):** decision accepted, implementation TODO
-> (`progress-plan.md` §8). Everything below is the target shape, not shipped
-> code.
+> **Status (2026-12-18):** built. `PatternFormat` lives in
+> `rust-boot-observability/src/format.rs`; `ObservabilityConfig` carries
+> `log_format`/`log_pattern`; the example binaries bind `observability.*`
+> before installing the subscriber.
 
 The fmt layer's line shape becomes configuration instead of a fixed built-in
 format. `ObservabilityConfig` grows:
 
 ```rust
 pub enum LogFormat { Full, Compact, Pretty, Json, Pattern } // default Full
-pub log_format: LogFormat,
+pub log_format: Option<LogFormat>, // None = legacy: json_logs, else Full
 pub log_pattern: String, // default "%d{ISO8601} %-5p %t - %m%n"
 ```
 
-`json_logs` stays as a back-compat alias (`log_format` wins). The pattern is a
+`json_logs` stays as a back-compat alias (`log_format` wins; `Option` records
+presence, `resolved_log_format()` applies the precedence). The pattern is a
 log4j subset parsed **once** at `init`; an unknown token fails startup
 (`ObservabilityError::BadPattern`):
 
@@ -243,11 +244,15 @@ log4j subset parsed **once** at `init`; an unknown token fails startup
 | `%s` / `%span` | current span name |
 | `%X{field}` | span field by name (`trace_id`, `correlation_id`, …) — the MDC analogue |
 | `%f`, `%L`, `%T` | file, line, thread name |
+| `%%` | a literal `%` |
 
-Implementation shape: `rust-boot-observability/src/format.rs` provides
-`PatternFormat` implementing `tracing_subscriber::fmt::FormatEvent`, selected in
-`init_with` when `log_format = pattern` (other variants map to the existing
-`full`/`compact`/`pretty`/`json` builders).
+Implementation: `PatternFormat` implements
+`tracing_subscriber::fmt::FormatEvent`, selected in `init_with` when
+`log_format = pattern` (other variants map to the existing
+`full`/`compact`/`pretty`/`json` builders). The layer is paired with
+`JsonFields`, so `%X{field}` sees fields recorded after span creation
+(`span.record("trace_id", …)`) as well as at creation; a plain `key=value`
+field string is also understood.
 
 ```yaml
 observability:
@@ -256,15 +261,15 @@ observability:
   log_pattern: "%d{ISO8601} %-5p [%t] %X{trace_id} - %m%n"
 ```
 
-**Wiring note:** `observability.*` is only useful if the binary binds it before
-installing the subscriber. Today `web-demo`/`sample-rust-boot` `main.rs`
-hardcode the config and ignore `application.yml`; the planned change is
-`config.extract_prefix("observability")` → `init(&obs)` in each binary.
+**Wiring:** `web-demo`/`sample-rust-boot` `main.rs` now build their merged
+`Config`, `extract_prefix("observability")`, and pass it to `init` before
+`run_with` (previously the struct was hardcoded and `application.yml` ignored).
+The sample's sqlx/ORM noise filter moved into `application.yml`.
 
 Why not `log4rs`/`tracing-log`: two logging worlds in one process and the span
 fields (`trace_id`, `correlation_id`) disappear on the `log` side
 (ADR-0021 §Alternatives).
 
-Tests to write with the implementation: parser unit tests (padding, timer,
-unknown token), a scoped-subscriber render assertion, and a strict-config
-binding test.
+Tests shipped with it: parser units (padding, timer, unknown token), a
+scoped-subscriber render assertion, strict-config binding, and the
+bad-pattern-before-install check in `pipeline_smoke`.

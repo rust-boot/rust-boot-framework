@@ -30,3 +30,7 @@ serde_json = { workspace = true }
 [features]
 default = []
 web = ["dep:rust-boot-web", "dep:axum", "dep:tower"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

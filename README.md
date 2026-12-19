@@ -12,23 +12,23 @@ developer experience of Spring Boot to the Rust ecosystem.
 > sqlx starters, repositories, startup migrations), the outbound HTTP
 > client (`BootHttpClient` with policy-driven context propagation),
 > observability (tracing/OTel pipeline, span-field contract, W3C trace
-> continuation, metrics recorder, redaction rails), the security
-> primitives (typed `Bearer` extraction, `RequireAuth`/`CurrentUser`
-> extractors — scoped to extractors per HLD-01 N5, no token validation),
+> continuation, metrics recorder, redaction rails), security
+> (bearer extractors `Bearer`/`RequireAuth`/`CurrentUser`, plus `Authenticator`,
+> `Principal`, `JwtAuthenticator` for JWT/JWKS, `RequireAnyRole`, and
+> `#[pre_authorize]`),
 > the actuator (`/actuator/{health,info,metrics,env,components}` —
 > descriptor-slice introspection, redacted config, health indicator model
 > in core), autoconfigure (Cargo-feature-gated default-component modules
-> with TypeId back-off, `context:` config feeding web's propagator,
-> compile-time data-starter mutual exclusion), the **messaging** contract
+> with TypeId back-off and `context:` config feeding web's propagator),
+> the **messaging** contract
 > (`MessageHeaders: ContextCarrier`, `publish_headers`/`consume_context`,
 > `LoopbackBus` dummy — no bearer on an event in either direction, regardless of
 > config; no broker yet), and the **test harness** (`TestApp`: isolated config,
 > `replace`/`replace_dyn` mock seams, controller-seeded graph slicing;
 > `TestServer`: the real layered router in-process, no sockets), and release
-> polish (13): dual license files + full crate metadata, MSRV **1.89** pinned and
-> compile-verified, `./ci.sh` as the single definition of green (19-combination
-> feature matrix, the data-starter exclusion *negative* check, rustdoc under
-> `-D warnings`), every error response normalized to `application/problem+json`
+> polish (13): dual license files + full crate metadata, MSRV **1.94** pinned and
+> compile-verified, `./ci.sh` as the single definition of green (feature
+> matrix, rustdoc under `-D warnings`), every error response normalized to `application/problem+json`
 > including axum's own rejections, and `web-demo` split into a library so the
 > demo is regression-tested rather than curl-checked. See
 > [`progress-plan.md`](progress-plan.md)
@@ -61,8 +61,7 @@ authentication (`Principal`/`Authenticator`/JWT/JWKS) in 14 under ADR-0020; actu
 in 10; autoconfigure machinery + the `BootHttpClient` default module in 11;
 messaging carrier + the `rust-boot-test` harness in 12. Still open in those
 areas: `#[transactional]` macro, `#[finders]`/`#[sea_repository]` sugar and the
-`@DataJpaTest` in-memory-DB helpers (6b), a real message broker (v2, ADR-gated),
-and the axum-rejection → `ProblemDetail` gap (13).
+`@DataJpaTest` in-memory-DB helpers (6b), and a real message broker (v2, ADR-gated).
 
 ## Quick start
 
@@ -190,7 +189,8 @@ async fn orders_endpoint_rejects_oversized_qty() {
 - **Relaxed binding is a subset.** snake_case is canonical and kebab-case is
   aliased; camelCase keys are not unified (v0.1).
 - **Do not log `Config` wholesale.** `Config` derives `Debug` over `Figment` and
-  may include secrets. Redaction arrives with the actuator `/env` endpoint.
+  may include secrets. The actuator `/env` endpoint redacts secret-shaped keys
+  automatically.
 
 ### Transactions
 

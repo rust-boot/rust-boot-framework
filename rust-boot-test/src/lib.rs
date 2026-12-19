@@ -1,33 +1,32 @@
-//! `rust-boot-test` — the partial-context harness (HLD-03 §6).
+//! `rust-boot-test` — the partial-context test harness.
 //!
-//! Two tiers, both real:
+//! Two tiers:
 //!
-//! - **tier (a), zero magic** — deterministic config isolation
+//! - **Isolated config & mock substitution** — deterministic config isolation
 //!   ([`isolated_config`], [`TestApp`]) plus [`mockall`] seams substituted with
 //!   [`TestApp::replace`] / [`TestApp::replace_dyn`] (the `@MockBean` analogue:
 //!   the supplied instance wins regardless of what the graph would otherwise
 //!   have built).
-//! - **tier (b), the compile-time payoff** — `TestApp::web_slice` prunes the
-//!   graph to *exactly* the components a controller subtree needs, using core's
-//!   graph-exclusion primitive (increment-12 plan D1). A `#[component]` that
-//!   nothing reachable injects is not constructed, so its `Lifecycle::start`
-//!   never runs and a missing collaborator is a startup error rather than a
-//!   mystery at the first request.
+//! - **Compile-time graph slicing (`web` feature)** — `TestApp::web_slice` and
+//!   `TestApp::web_slice_to` prune the graph to *exactly* the components the
+//!   selected controller subtree needs. Unreachable `#[component]`s are not
+//!   constructed and their `Lifecycle::start` never runs, while a missing
+//!   collaborator on a reachable controller still fails cleanly at build time.
 //!
 //! ```ignore
 //! // @WebMvcTest(OrderController) in rust-boot form
-//! let app = TestApp::new()
+//! let server = TestApp::new()
 //!     .toml("[context.propagation]\nheaders = [\"x-tenant-id\"]")
 //!     .replace_dyn::<dyn Repo + Send + Sync>(Arc::new(MockRepo::new()))
 //!     .web_slice_to(&["OrderController"])?
-//!     .build()?;
-//! let resp = TestServer::new(app)?.get("/orders/7").send().await;
-//! assert_eq!(resp.status(), 200);
+//!     .serve()?;
+//! let resp = server.get("/orders/7").send().await;
+//! assert_eq!(resp.status_code(), 200);
 //! ```
 //!
-//! The `web` feature is what pulls in `rust-boot-web` (the slice seeds come
-//! from the `CONTROLLERS` descriptor slice); without it this crate is the
-//! config + graph harness only, so a data- or job-only app still gets tier (a).
+//! The `web` feature pulls in `rust-boot-web` (`TestServer`, `TestRequest`,
+//! `TestResponse`, and `web_slice*`); without it this crate provides the
+//! config and graph harness only.
 
 mod app;
 mod harness;

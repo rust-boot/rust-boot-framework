@@ -1,32 +1,21 @@
-//! `rust-boot-web` — the web layer (axum + tower), server-only (ADR-0005).
+//! `rust-boot-web` — the HTTP server layer built on `axum` and `tower`.
 //!
-//! `#[controller]` → axum `Router`; `Inject<T>`/`Inject<dyn Trait>` DI extractor
-//! (ADR-0011 + ADR-0019); `ContextLayer` for incoming header extraction
-//! (ADR-0006 §4); `AppError` → RFC 7807 `ProblemDetail` (HLD-03 §2.1).
+//! # Capabilities
 //!
-//! Design: `docs/lld/03-rust-boot-web.md`. Reconciliation with the TypeId-only
-//! DI + ADR-0019 seams is recorded in the ADR-0011 addendum
-//! (`docs/decisions/0011-handler-di-inject.md`).
-//!
-//! # Increment status
-//!
-//! Increment 5 (minimal web substrate) — **in progress**.
-//! - **Done (step 2):** `router` (CONTROLLERS slice, `ControllerDescriptor`,
-//!   `Injection` presence probes, `assemble_router`, `validate_controllers`,
-//!   `build_root_router`), `state` (`AppState`), `error` (`WebError`).
-//! - **Done (step 3):** `error` request types — `AppError`, `ProblemDetail`,
-//!   `FieldError`, `IntoResponse` (`application/problem+json`, sanitized 5xx),
-//!   `not_found_fallback`.
-//! - **Done (step 4):** `extract` — `Inject<T: ?Sized>` (one impl serves both
-//!   concrete and `dyn Trait`, the ADR-0019 seam) and `Validated<Json<T>>`
-//!   (`validator` boundary errors become a typed 400 `ProblemDetail`).
-//! - **Done (step 5):** `carrier` (`HeaderMapCarrier: ContextCarrier`) +
-//!   `context_layer` (correlation-only `ContextLayer`, async `with_context`,
-//!   echo); `build_root_router` now layers `ContextLayer` and installs the
-//!   `not_found_fallback`.
-//! - **Pending:** `#[controller]` macro (step 6).
-//! - **Deferred (other increments):** `AuthLayer` (increment 9), OTel span
-//!   `.instrument()`/`TraceLayer` correlation (increment 8).
+//! - **Controllers & routing** — `#[controller]` registers routes into the
+//!   [`CONTROLLERS`] `linkme` slice, assembled via [`build_root_router`] (or
+//!   [`build_root_router_selecting`] for sliced tests).
+//! - **Dependency injection & validation** — [`Inject<T>`] resolves concrete
+//!   components and `dyn Trait + Send + Sync` objects from [`AppState`]
+//!   (validated at startup by [`validate_controllers`]); [`Validated`] validates
+//!   deserialized payloads via `validator` and returns structured `400` errors.
+//! - **Error normalization** — [`AppError`] and [`ProblemLayer`] ensure error
+//!   responses (including `axum` extractor rejections and [`not_found_fallback`])
+//!   render as RFC 7807 `application/problem+json` ([`ProblemDetail`]).
+//! - **Request context & observability** — [`ContextLayer`] extracts inbound
+//!   correlation/trace headers into [`rust_boot_core::RequestContext`]. Enabling
+//!   the `otel` feature attaches request spans and trace-id bridging via
+//!   `rust-boot-observability`.
 
 mod carrier;
 mod context_layer;

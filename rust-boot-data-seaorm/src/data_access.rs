@@ -7,10 +7,9 @@ use sea_orm::{Database, DatabaseConnection, DatabaseTransaction, DbErr, Transact
 /// Marker implementing the framework data boundary over SeaORM.
 ///
 /// `Pool = DatabaseConnection` (Arc-backed, `Clone`) and `Tx =
-/// DatabaseTransaction` — an owned `'static` transaction in sea-orm 1.x
-/// (verified against 1.1.20: `TransactionTrait::begin(&self) ->
-/// Result<DatabaseTransaction, DbErr>`), so ADR-0010's no-GAT contract needs
-/// no adaptation.
+/// DatabaseTransaction` — an owned `'static` transaction in `sea-orm` 2.x
+/// (`TransactionTrait::begin(&self) -> Result<DatabaseTransaction, DbErr>`),
+/// requiring no GAT adaptation.
 #[derive(Debug, Clone, Copy)]
 pub struct SeaOrm;
 

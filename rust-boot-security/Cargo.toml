@@ -44,3 +44,7 @@ default = []
 jwt = ["dep:jsonwebtoken", "dep:base64", "dep:serde", "dep:serde_json"]
 # `jwks-url` support via the default `reqwest`-backed `JwksSource`.
 jwt-jwks = ["jwt", "dep:reqwest"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

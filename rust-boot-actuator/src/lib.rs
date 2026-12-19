@@ -1,15 +1,12 @@
-//! `rust-boot-actuator` — operational endpoints, routing + serialization
-//! only (LLD-05, ADR-0006 §6): health comes from core's `HEALTH_INDICATORS`
-//! slice, config from `AppContext::config()`, metrics text from
-//! `rust-boot-observability`'s Prometheus handle. No instance downcasting
-//! (ADR-0008), no bespoke metric code (LLD-05 §5).
+//! `rust-boot-actuator` — operational endpoints over core's
+//! `HEALTH_INDICATORS` / `COMPONENTS` slices, `AppContext::config()`, and
+//! `rust-boot-observability`'s Prometheus metrics handle.
 //!
-//! **`/components`, not `/beans`** — the registry's own vocabulary is
-//! `#[component]`/`ComponentDescriptor` (the Spring analogue is recorded in
-//! the mapping table); the LLD's `BeanView` sketch also predates TypeId-only
-//! DI, so the view carries no `name`/`features` fields.
+//! **`/components`, not `/beans`** — endpoints reflect `rust-boot`'s
+//! `#[component]` / `ComponentDescriptor` vocabulary and read descriptor
+//! metadata rather than downcasting component instances.
 //!
-//! Mount it explicitly — that IS the feature gate (LLD-05 §1 reconciled):
+//! Mount the router explicitly in your application:
 //!
 //! ```ignore
 //! let app = build_root_router(Arc::clone(&ctx))?

@@ -6,16 +6,15 @@ use rust_boot_core::AppContext;
 
 #[tokio::main]
 async fn main() -> std::process::ExitCode {
-    let _obs = rust_boot_observability::init(&rust_boot_observability::ObservabilityConfig {
-        service_name: "sample-rust-boot".into(),
-        // Quiet the per-query sqlx logging a Spring app would not show; the
-        // RUST_LOG environment variable still wins (init checks it first).
-        log_filter: "info,sqlx=warn,sea_orm=warn,sea_orm_migration=warn".into(),
-        ..Default::default()
-    })
-    .expect("observability pipeline installs");
+    // ADR-0021: bind `observability.*` from the merged config (application.yml
+    // plus env/CLI overrides) before installing the subscriber. The sqlx/ORM
+    // noise filter lives in application.yml, not in code.
+    let config = sample_rust_boot::config();
+    let obs: rust_boot_observability::ObservabilityConfig =
+        config.extract_prefix("observability").unwrap_or_default();
+    let _obs = rust_boot_observability::init(&obs).expect("observability pipeline installs");
 
-    match rust_boot_framework::run_with(sample_rust_boot::builder().await, serve).await {
+    match rust_boot_framework::run_with(sample_rust_boot::builder_with(config).await, serve).await {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("fatal: {e}");

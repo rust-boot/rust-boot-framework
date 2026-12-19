@@ -1,23 +1,117 @@
-//! `rust-boot-framework` — umbrella facade crate.
+//! `rust-boot-framework` — umbrella facade crate for the `rust-boot` framework.
 //!
-//! The single dependency an application adds for the *feature taxonomy*
-//! (starters). Macro path contract (ADR-0007, `rust-boot-core` docs): crates
-//! using `#[component]` / `#[config]` / `#[rust_boot_framework::main]` depend on
-//! `rust-boot-core` (or this umbrella). Generated `linkme` slice references are
-//! redirected through `::rust_boot_core::__private::linkme`, so no direct
-//! `linkme` dependency is required.
+//! A Spring Boot-inspired application framework for Rust built around
+//! compile-time dependency injection (`linkme` + `TypeId`), externalized
+//! configuration (`figment`), lifecycle management, and opt-in starter crates.
 //!
-//! Note what a starter feature does **not** do: it does not re-export the
-//! capability crate. `web`, `messaging`, `test`, `data-*` … select which crates
-//! are *built* (and which of `rust-boot-autoconfigure`'s conditional modules and
-//! `compile_error!` exclusions apply, LLD-02 §1); app code still names the crate
-//! it uses (`rust_boot_web::controller`, `rust_boot_test::TestApp`) rather than
-//! reaching through the facade. Re-exporting every starter here would put axum,
-//! sea-orm and mockall in one namespace and make an app's dependency surface
-//! unknowable — the taxonomy is the point, the namespace is not.
+//! # Quick start
 //!
-//! Design: `docs/hld/01-architecture-overview.md`,
-//! `docs/hld/02-core-abstractions.md`.
+//! Add `rust-boot-framework` with the starter features your application needs
+//! (for example, `web`):
+//!
+//! ```toml
+//! [dependencies]
+//! rust-boot-framework = { version = "0.1", features = ["web"] }
+//! serde = { version = "1", features = ["derive"] }
+//! ```
+//!
+//! Define config structs, components, and HTTP controllers, then boot with
+//! `#[rust_boot_framework::main]`:
+//!
+//! ```ignore
+//! use std::sync::Arc;
+//! use rust_boot_framework::prelude::*;
+//! use rust_boot_web::{controller, AppError, Inject};
+//!
+//! #[config(prefix = "app")]
+//! #[derive(serde::Deserialize, Default)]
+//! struct AppConfig {
+//!     greeting: String,
+//! }
+//!
+//! struct Greeter(Arc<AppConfig>);
+//!
+//! #[component]
+//! impl Greeter {
+//!     pub fn new(cfg: Arc<AppConfig>) -> Self { Self(cfg) }
+//!     pub fn hello(&self) -> &str { &self.0.greeting }
+//! }
+//!
+//! struct HelloController;
+//!
+//! #[controller("/hello")]
+//! impl HelloController {
+//!     #[get("/world")]
+//!     async fn world(greeter: Inject<Greeter>) -> Result<String, AppError> {
+//!         Ok(greeter.hello().to_owned())
+//!     }
+//! }
+//!
+//! #[rust_boot_framework::main]
+//! async fn main() {
+//!     let router = rust_boot_web::build_root_router(ctx).expect("valid controllers");
+//!     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
+//!     axum::serve(listener, router).await.unwrap();
+//! }
+//! ```
+//!
+//! # Crate layout and starter features
+//!
+//! `rust-boot-framework` always re-exports core primitives (`rust-boot-core`)
+//! and proc-macros (`rust-boot-macros`), and links `rust-boot-autoconfigure`.
+//! Optional starters are enabled via Cargo features and imported from their
+//! respective crates (e.g. `rust_boot_web`, `rust_boot_data`, `rust_boot_test`)
+//! rather than flattened into a single namespace:
+//!
+//! | Feature | Enables | Documentation |
+//! |---|---|---|
+//! | `web` | `rust-boot-web` (with `otel`), `rust-boot-security`, `rust-boot-observability` | <https://docs.rs/rust-boot-web> |
+//! | `http-client` | `rust-boot-http-client`, `rust-boot-observability`, default `BootHttpClient` autoconfigure | <https://docs.rs/rust-boot-http-client> |
+//! | `security` | `rust-boot-security` (extractors, `Authenticator`, `Principal`) | <https://docs.rs/rust-boot-security> |
+//! | `security-jwt` | `security` + JWT verification (`JwtAuthenticator`) | <https://docs.rs/rust-boot-security> |
+//! | `security-jwt-jwks` | `security-jwt` + HTTP JWKS fetcher (`HttpJwksSource`) | <https://docs.rs/rust-boot-security> |
+//! | `observability` | `rust-boot-observability` (tracing, OTel, Prometheus metrics) | <https://docs.rs/rust-boot-observability> |
+//! | `data` *(default)* | `rust-boot-data` (`DataAccess`, `TxState`, `CrudRepo`, `Migrator`) | <https://docs.rs/rust-boot-data> |
+//! | `actuator` | `rust-boot-actuator` + `observability` (`/health`, `/info`, `/metrics`, `/env`, `/components`) | <https://docs.rs/rust-boot-actuator> |
+//! | `messaging` | `rust-boot-messaging` (`MessageHeaders`, `LoopbackBus`) | <https://docs.rs/rust-boot-messaging> |
+//! | `test` | `rust-boot-test` (`TestApp`, `mockall`, graph pruning) | <https://docs.rs/rust-boot-test> |
+//! | `test-web` | `test` + `web` + `rust-boot-test/web` (`TestServer`, `web_slice`) | <https://docs.rs/rust-boot-test> |
+//! | `experimental-transactional` | Reserved for future `#[transactional]` macro support (currently a no-op) | — |
+//!
+//! # Choosing a database adapter
+//!
+//! `data` (the [`rust-boot-data`](https://docs.rs/rust-boot-data) boundary)
+//! is enabled by default. Choose your ORM/driver by adding the adapter crate
+//! alongside `rust-boot-framework` in `Cargo.toml`:
+//!
+//! - **SeaORM (recommended default):** `rust-boot-data-seaorm` (<https://docs.rs/rust-boot-data-seaorm>)
+//! - **sqlx:** `rust-boot-data-sqlx` (<https://docs.rs/rust-boot-data-sqlx>)
+//!
+//! ```toml
+//! [dependencies]
+//! rust-boot-framework = { version = "0.1", features = ["web"] }
+//! rust-boot-data-seaorm = "0.1" # or rust-boot-data-sqlx = "0.1"
+//! ```
+//!
+//! > **Macro feature requirements:** `#[controller]` and `#[pre_authorize]`
+//! > are re-exported at the crate root for convenience, and expand to paths in
+//! > `rust_boot_web` and `rust_boot_security`. Enable the `web` (or `security`)
+//! > feature when using them.
+//!
+//! # Release builds and LTO
+//!
+//! Component and controller registration relies on `linkme` linker sections.
+//! Aggressive whole-program LTO (`lto = "fat"` or `"full"`) can strip
+//! registered descriptors as dead code at link time. Use **thin LTO** in
+//! release profiles:
+//!
+//! ```toml
+//! [profile.release]
+//! lto = "thin"
+//! ```
+//!
+//! Architecture docs and runnable examples live in the repository:
+//! <https://github.com/rust-boot/rust-boot-framework>.
 
 pub use rust_boot_core::{async_trait, ExposeSecret, SecretString};
 pub use rust_boot_core::{

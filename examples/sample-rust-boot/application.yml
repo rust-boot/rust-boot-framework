@@ -59,3 +59,8 @@ data:
 
 observability:
   service_name: sample-rust-boot
+  log_format: pattern
+  log_pattern: "%d{ISO8601} %-5p [%t] %X{trace_id} %X{span_id} - %m%n"
+  # Quiet the per-query sqlx logging a Spring app would not show; RUST_LOG
+  # still wins (init checks the environment first).
+  log_filter: "info,sqlx=warn,sea_orm=warn,sea_orm_migration=warn"
