@@ -41,3 +41,14 @@ name = "rust-boot-data-diesel"
 publish = false
 changelog_update = false
 git_release_enable = false
+
+# The crate may have mutually exclusive legacy data features in the published
+# baseline. Check only valid feature sets so cargo-semver-checks does not
+# enable every feature on the baseline package.
+[[package]]
+name = "rust-boot-autoconfigure"
+semver_check_features = [[], ["http-client"]]
+
+[[package]]
+name = "rust-boot-framework"
+semver_check_features = [[], ["http-client"]]

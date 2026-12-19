@@ -24,6 +24,8 @@ rust-boot-http-client = { workspace = true, optional = true }
 rust-boot-security = { workspace = true, optional = true }
 rust-boot-observability = { workspace = true, optional = true }
 rust-boot-data = { workspace = true, optional = true }
+rust-boot-data-seaorm = { workspace = true, optional = true }
+rust-boot-data-sqlx = { workspace = true, optional = true }
 rust-boot-actuator = { workspace = true, optional = true }
 rust-boot-messaging = { workspace = true, optional = true }
 rust-boot-test = { workspace = true, optional = true }
@@ -46,6 +48,19 @@ security-jwt = ["security", "rust-boot-security/jwt"]
 security-jwt-jwks = ["security-jwt", "rust-boot-security/jwt-jwks"]
 observability = ["dep:rust-boot-observability"]
 data = ["dep:rust-boot-data", "rust-boot-autoconfigure/data"]
+# Deprecated compatibility aliases. Adapter crates are now selected explicitly.
+data-seaorm = [
+    "data",
+    "dep:rust-boot-data-seaorm",
+    "rust-boot-autoconfigure/data-seaorm",
+]
+data-sqlx = [
+    "data",
+    "dep:rust-boot-data-sqlx",
+    "rust-boot-autoconfigure/data-sqlx",
+]
+# Compatibility alias for the published data-diesel feature.
+data-diesel = ["data", "rust-boot-autoconfigure/data-diesel"]
 actuator = ["dep:rust-boot-actuator", "observability"]
 messaging = ["dep:rust-boot-messaging"]
 test = ["dep:rust-boot-test"]

@@ -24,6 +24,11 @@ default = []
 # Features with actual content in this crate: `http-client` gates the default
 # `BootHttpClient` autoconfigure module; `data` is retained for umbrella wiring.
 data = []
+# Deprecated compatibility aliases retained for published downstream manifests.
+# Adapter selection is now performed by linking the standalone starter crate.
+data-seaorm = ["data"]
+data-sqlx = ["data"]
+data-diesel = ["data"]
 http-client = ["dep:rust-boot-http-client"]
 
 [package.metadata.docs.rs]
