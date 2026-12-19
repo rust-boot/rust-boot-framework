@@ -143,16 +143,15 @@ pub trait HealthIndicator: Send + Sync + 'static {
 /// pointer bundle).
 pub type HealthIndicatorBuild = fn() -> std::sync::Arc<dyn HealthIndicator>;
 
-/// Metadata for one registered health indicator (linkme slice entry).
+/// Metadata for one registered health indicator (`linkme` slice entry).
 ///
-/// Registers via a plain distributed-slice static (a `#[health_indicator]`
-/// macro can wrap this later without breaking it — increment 10 plan):
+/// Registers via a distributed-slice static:
 ///
 /// ```ignore
-/// #[linkme::distributed_slice(rust_boot_core::HEALTH_INDICATORS)]
+/// #[::rust_boot_core::__private::linkme::distributed_slice(rust_boot_core::HEALTH_INDICATORS)]
 /// #[linkme(crate = ::rust_boot_core::__private::linkme)]
-/// static DB_HEALTH: HealthIndicatorDescriptor =
-///     HealthIndicatorDescriptor::new("db", || std::sync::Arc::new(DbHealth));
+/// static DB_HEALTH: &HealthIndicatorDescriptor =
+///     &HealthIndicatorDescriptor::new("db", || std::sync::Arc::new(DbHealth));
 /// ```
 #[derive(Clone, Copy)]
 pub struct HealthIndicatorDescriptor {

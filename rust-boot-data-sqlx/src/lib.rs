@@ -8,10 +8,8 @@
 //! [`TxState`](rust_boot_data::TxState) guard.
 //!
 //! Raw/typed SQL repositories are user-written on top of `tx.executor()`
-//! (sqlx's `query!` macros stay behind sqlx, not a rust-boot abstraction —
-//! ADR-0004 §Decision.2: the boundary never abstracts query building).
-//!
-//! Design: `docs/plans/increment-6a-data.md` (R1).
+//! (sqlx's `query!` macros stay behind sqlx rather than a rust-boot
+//! abstraction).
 
 mod data_access;
 

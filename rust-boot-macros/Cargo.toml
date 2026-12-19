@@ -7,7 +7,7 @@ rust-version.workspace = true
 authors.workspace = true
 repository.workspace = true
 documentation = "https://docs.rs/rust-boot-macros"
-description = "Proc macros: #[component], #[controller], #[transactional], #[config], #[rust_boot_framework::main]."
+description = "Proc macros: #[component], #[controller], #[pre_authorize], #[config], #[rust_boot_framework::main]."
 
 [lib]
 proc-macro = true
@@ -34,3 +34,7 @@ rust-boot-web = { path = "../rust-boot-web" }
 linkme = { workspace = true }
 tokio = { workspace = true }
 serde = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

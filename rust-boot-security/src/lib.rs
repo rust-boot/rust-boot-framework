@@ -53,13 +53,9 @@
 //!
 //! The scheme-prefix stripping happens *here* (not in core):
 //! `SecurityContext.authorization` stores the raw header value; [`Bearer`]
-//! splits off the `bearer` scheme. A known consequence, recorded rather than
-//! silently patched: the http-client `TokenExchanger` receives the full
-//! header value as `incoming` (raw forwarding re-emits it byte-identical,
-//! which is correct for pass-through).
-//!
-//! Design: `docs/hld/04-context-propagation.md` §2, ADR-0006 §2,
-//! ADR-0013, ADR-0020, and `docs/plans/increment-9-security.md`.
+//! splits off the `bearer` scheme. As a consequence, an outbound
+//! `TokenExchanger` receives the full header value as `incoming` (so raw
+//! forwarding re-emits it byte-identical).
 
 mod authn;
 mod bearer;

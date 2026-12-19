@@ -1,36 +1,33 @@
 //! `rust-boot-core` — the application context, compile-time component registry,
 //! lifecycle, and request-context propagation.
 //!
-//! Binding decisions: ADR-0001 (compile-time), ADR-0003 (compile-time DI),
-//! ADR-0006 (RequestContext/ContextCarrier), ADR-0007 (`linkme`),
-//! ADR-0008 (`TypeId` store), ADR-0009 (`BootTask`),
-//! ADR-0012 (correlation source + propagation defaults), ADR-0013 (`secrecy`),
-//! ADR-0014 (two-tier validation), ADR-0016 (HTTP-independent core),
-//! ADR-0019 (trait-object DI seam).
+//! # Features
 //!
-//! Design: `docs/lld/01-rust-boot-core.md`.
-//!
-//! # Status
-//!
-//! Implemented: component registry (`#[component]` → `COMPONENTS` linkme slice),
-//! startup graph validation (duplicate/missing/cycle, ADR-0014), deterministic
-//! topological construction, TypeId-only dependency resolution (Option 3) plus
-//! the ADR-0019 trait-object DI seam (`ContextBuilder::register_dyn` /
-//! `AppContext::get_dyn`), [`Lifecycle`]
-//! hooks with ordered start / reverse stop and rollback-on-failure, the [`run`]
-//! bootstrap used by `#[rust_boot_framework::main]`, and the request-context layer:
-//! [`RequestContext`]/[`SecurityContext`], task-local scope ([`with_context`]),
-//! [`BootTask`] child-task propagation, and the protocol-independent
-//! [`ContextPropagator`]/[`ContextCarrier`] contracts with [`DefaultPropagator`].
-//!
-//! Planned modules (per LLD): none — core is complete through Increment 4.
+//! - **Component registry** — `#[component]` registers constructors into the
+//!   [`COMPONENTS`] `linkme` slice, with startup validation for missing,
+//!   duplicate, and cyclic dependencies ([`AppContext::build`]), deterministic
+//!   topological construction, `TypeId`-based concrete resolution, and
+//!   trait-object registration ([`ContextBuilder::register_dyn`] /
+//!   [`AppContext::get_dyn`]).
+//! - **Externalized configuration** — [`Config`] merges `application.{toml,yml}`,
+//!   profile overrides, environment variables (`RUST_BOOT_`), and CLI flags via
+//!   `figment`, with `#[config(prefix = "...")]` binding structs into `Arc<T>`.
+//! - **Lifecycle & bootstrap** — [`Lifecycle`] hooks with ordered startup,
+//!   reverse shutdown, and rollback-on-failure, plus [`run`] / [`run_with`] used
+//!   by `#[rust_boot_framework::main]`.
+//! - **Request context** — [`RequestContext`], [`SecurityContext`], task-local
+//!   scoping ([`with_context`], [`current_context`]), child-task propagation
+//!   ([`BootTask`]), and protocol-independent [`ContextPropagator`] /
+//!   [`ContextCarrier`] contracts with [`DefaultPropagator`].
+//! - **Health & auto-configuration** — [`HEALTH_INDICATORS`] /
+//!   [`aggregate_health`] and [`AUTOCONFIGURE_MODULES`].
 //!
 //! # Macro path contract
 //!
 //! Generated code from `#[component]` / `#[config]` / `#[rust_boot_framework::main]`
 //! routes internal `linkme` paths to `::rust_boot_core::__private::linkme` via
 //! `#[linkme(crate = ...)]`, so user crates only need to depend on
-//! `rust-boot-core` (or the `rust-boot-framework` umbrella) without a direct `linkme`
+//! `rust-boot-core` (or `rust-boot-framework`) without a direct `linkme`
 //! dependency.
 
 // lets `#[config]`/`#[component]`-style macro paths (`::rust_boot_core`)

@@ -63,7 +63,7 @@ pub type LifecycleUpcast = fn(&Arc<dyn Any + Send + Sync>) -> Option<Arc<dyn Lif
 /// ADR-0011's controller metadata use the same pattern).
 pub struct ComponentDescriptor {
     /// Fully-qualified type name (`module_path!()::Type`) for diagnostics and
-    /// the actuator `beans` endpoint.
+    /// the actuator `/components` endpoint.
     pub type_name: &'static str,
     /// Function returning the concrete TypeId of this component.
     pub type_id: fn() -> TypeId,
@@ -87,8 +87,8 @@ pub static COMPONENTS: [&'static ComponentDescriptor];
 
 /// All registered descriptors, sorted by type name (deterministic iteration).
 ///
-/// This is also what the actuator `beans` endpoint enumerates (ADR-0008:
-/// introspection reads descriptors, never downcasts instances).
+/// This is also what the actuator `/components` endpoint enumerates (reading
+/// descriptor metadata rather than downcasting component instances).
 pub fn component_descriptors() -> Vec<&'static ComponentDescriptor> {
     let mut v: Vec<&'static ComponentDescriptor> = COMPONENTS.iter().copied().collect();
     v.sort_by(|a, b| a.type_name.cmp(b.type_name));

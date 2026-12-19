@@ -38,9 +38,7 @@ license = "MIT OR Apache-2.0"
 # RSA advisories that the old sqlx 0.8 line pinned (cargo audit).
 rust-version = "1.94"
 authors = ["Saurabh Suman"]
-# Inferred from the git identity (no remote is configured on this checkout) — if
-# the public URL differs, this single block is the only place to fix it.
-repository = "https://github.com/rust-boot/rust-boot"
+repository = "https://github.com/rust-boot/rust-boot-framework"
 
 [workspace.dependencies]
 # ---- async runtime ----

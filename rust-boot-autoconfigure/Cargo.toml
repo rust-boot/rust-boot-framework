@@ -31,3 +31,8 @@ data-seaorm = ["data"]
 data-sqlx = ["data"]
 data-diesel = ["data"]
 http-client = ["dep:rust-boot-http-client"]
+
+# Do NOT use `all-features = true`: `data-*` features are mutually exclusive.
+[package.metadata.docs.rs]
+features = ["http-client", "data-seaorm"]
+rustdoc-args = ["--cfg", "docsrs"]

@@ -1,28 +1,23 @@
-//! `rust-boot-autoconfigure` — the compile-time conditional wiring of the
-//! starters (LLD-02, ADR-0001).
+//! `rust-boot-autoconfigure` — compile-time conditional wiring for
+//! `rust-boot` starters.
 //!
 //! Two responsibilities, both *compile-time-first*:
 //!
-//! 1. **Mutual exclusion** of the ORM features (ADR-0004 §Decision.4,
-//!    ADR-0017): enabling two `data-*` starters is a `compile_error!`, not
-//!    a runtime surprise. The check lives here because this crate is the
-//!    home of starter wiring — apps using it get the guarantee for free.
+//! 1. **Mutual exclusion** of the ORM features: enabling two `data-*`
+//!    starters (`data-seaorm`, `data-sqlx`, `data-diesel`) triggers a
+//!    `compile_error!` rather than a runtime surprise.
 //! 2. **Default components** — autoconfigure modules register
-//!    sync-constructible beans unless the app already supplies its own
-//!    (`@ConditionalOnMissingBean` analogue via core's
-//!    [`rust_boot_core::AutoConfigureModuleDescriptor`], whose conditions are TypeId-based
-//!    per the ADR-0008 amendment, and whose `register` receives `&Config`
-//!    — LLD-02 amendments R1/R2 of increment 11).
+//!    sync-constructible defaults unless the app already supplies its own
+//!    (`@ConditionalOnMissingBean` analogue via
+//!    [`rust_boot_core::AutoConfigureModuleDescriptor`], using `TypeId`-based
+//!    conditions and `&Config`).
 //!
-//! What is deliberately **not** here:
-//! - datasource/pool defaults — creation is async while `build()` is sync;
-//!   pools stay `ContextBuilder::register` in `main()` (plan R5, a
-//!   documented split);
-//! - `observability::init()` auto-invocation — a linked crate must not
-//!   install the process-global tracing subscriber behind the app's back;
-//!   the app calls `init` at its own entry point;
-//! - a `#[auto_configure]` proc-macro — registration is a five-line const
-//!   static; the macro is deferred with the other 6b proc-macro work.
+//! What is deliberately **not** handled here:
+//! - datasource/pool defaults — creation is async while `AppContext::build()`
+//!   is sync, so pools are registered via `ContextBuilder::register` in `main()`;
+//! - `rust_boot_observability::init()` auto-invocation — a linked crate must
+//!   not silently install a process-global tracing subscriber; the app calls
+//!   `init()` at its entry point.
 
 #[cfg(all(feature = "data-seaorm", feature = "data-sqlx"))]
 compile_error!(

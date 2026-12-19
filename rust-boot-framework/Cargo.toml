@@ -7,6 +7,7 @@ rust-version.workspace = true
 authors.workspace = true
 repository.workspace = true
 documentation = "https://docs.rs/rust-boot-framework"
+readme = "../README.md"
 description = "Umbrella facade for rust-boot: prelude, #[rust_boot_framework::main], feature taxonomy."
 
 [dependencies]
@@ -53,7 +54,6 @@ data-seaorm = [
     "rust-boot-autoconfigure/data-seaorm",
 ]
 data-sqlx = ["data", "dep:rust-boot-data-sqlx", "rust-boot-autoconfigure/data-sqlx"]
-data-diesel = ["data", "rust-boot-autoconfigure/data-diesel"]
 actuator = ["dep:rust-boot-actuator", "observability"]
 messaging = ["dep:rust-boot-messaging"]
 test = ["dep:rust-boot-test"]
@@ -63,6 +63,22 @@ test = ["dep:rust-boot-test"]
 test-web = ["test", "web", "rust-boot-test/web"]
 experimental-transactional = ["rust-boot-macros/experimental-transactional"]
 
-# The three data starters are mutually exclusive (ADR-0017, lld/02 §1):
+# The data starters are mutually exclusive (ADR-0017, lld/02 §1):
 # enforced by compile_error! in rust-boot-autoconfigure, whose features the
 # data-* features above map onto.
+
+# Do NOT use `all-features = true` here: `data-seaorm` and `data-sqlx` are
+# mutually exclusive via compile_error! in rust-boot-autoconfigure.
+[package.metadata.docs.rs]
+features = [
+    "web",
+    "http-client",
+    "security",
+    "security-jwt-jwks",
+    "observability",
+    "data-seaorm",
+    "actuator",
+    "messaging",
+    "test-web",
+]
+rustdoc-args = ["--cfg", "docsrs"]

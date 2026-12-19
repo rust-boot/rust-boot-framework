@@ -1,10 +1,12 @@
-//! Axum extractor primitives over the ambient request context's
-//! [`rust_boot_core::SecurityContext`] (ADR-0013, scoped by HLD-01 N5).
+//! Axum extractors for credentials ([`RequireAuth`], [`CurrentUser`]) and
+//! authenticated identities ([`Principal`], [`RequireAnyRole`]).
 //!
-//! These read the credential the core propagator already extracted on
-//! inbound (web `ContextLayer` → `DefaultPropagator::extract` →
-//! `RequestContext.security()`); they do **not** validate tokens or resolve
-//! identities (that is out of scope — HLD-01 N5).
+//! [`RequireAuth`] and [`CurrentUser`] read the raw credential extracted into
+//! `RequestContext::security()` by `rust-boot-web`'s `ContextLayer` without
+//! validating tokens. For verified authentication and role-based access
+//! control, mount [`middleware::require_authenticated`](crate::middleware::require_authenticated)
+//! and extract [`Principal`] or [`RequireAnyRole`] (or annotate routes with
+//! `#[pre_authorize("…")]`).
 
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
@@ -25,7 +27,6 @@ use crate::principal::Principal;
 /// ```ignore
 /// #[get("/admin")]
 /// async fn admin(_auth: RequireAuth) -> Result<Json<Msg>, AppError> { /* … */ }
-/// # :
 /// ```
 pub struct RequireAuth;
 
@@ -52,16 +53,17 @@ where
 /// [`Bearer`].
 ///
 /// Returns 401 when the credential is missing, uses a non-bearer scheme, or
-/// is malformed — with **no** credential material in the error body
-/// (ADR-0013). Despite the Spring-flavoured name, this is a *credential*,
-/// not a principal: there is no identity/roles model (HLD-01 N5).
+/// is malformed — with **no** credential material in the error body.
+/// Despite the Spring-flavoured name, this extracts the raw *credential*
+/// rather than a verified identity; use [`Principal`] (backed by
+/// [`require_authenticated`](crate::middleware::require_authenticated)) when you
+/// need an authenticated subject and roles.
 ///
 /// ```ignore
 /// #[get("/whoami")]
 /// async fn whoami(user: CurrentUser) -> Result<Json<String>, AppError> {
 ///     Ok(Json(user.scheme_hint().to_owned())) // scheme only — token never serialized
 /// }
-/// # :
 /// ```
 pub struct CurrentUser(pub Bearer);
 
