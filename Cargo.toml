@@ -124,8 +124,6 @@ rust-boot-security = { path = "rust-boot-security", version = "0.1.0" }
 rust-boot-observability = { path = "rust-boot-observability", version = "0.1.0" }
 rust-boot-data = { path = "rust-boot-data", version = "0.1.0" }
 rust-boot-data-seaorm = { path = "rust-boot-data-seaorm", version = "0.1.0" }
-rust-boot-data-sqlx = { path = "rust-boot-data-sqlx", version = "0.1.0" }
-rust-boot-data-diesel = { path = "rust-boot-data-diesel", version = "0.1.0" }
 rust-boot-actuator = { path = "rust-boot-actuator", version = "0.1.0" }
 rust-boot-messaging = { path = "rust-boot-messaging", version = "0.1.0" }
 rust-boot-test = { path = "rust-boot-test", version = "0.1.0" }

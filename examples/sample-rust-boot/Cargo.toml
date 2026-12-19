@@ -12,7 +12,6 @@ publish = false
 [dependencies]
 rust-boot-framework = { workspace = true, features = [
     "web",
-    "data-seaorm",
     "actuator",
     "security-jwt-jwks",
 ] }

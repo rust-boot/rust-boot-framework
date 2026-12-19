@@ -5,7 +5,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-rust-boot-framework = { workspace = true, features = ["web", "data-seaorm", "actuator"] }
+rust-boot-framework = { workspace = true, features = ["web", "actuator"] }
 # macro path contract: #[component]/#[config]/#[main] expand to ::rust_boot_core / ::linkme
 rust-boot-core = { workspace = true }
 serde = { workspace = true }

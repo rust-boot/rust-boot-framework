@@ -111,9 +111,11 @@ MATRIX=(
   "-p rust-boot-framework --features test-web"
   "-p rust-boot-framework --features security-jwt"
   "-p rust-boot-framework --features security-jwt-jwks"
-  "-p rust-boot-framework --features data-seaorm"
-  "-p rust-boot-framework --features data-sqlx"
-  "-p rust-boot-framework --features web,http-client,security,observability,actuator,data-seaorm,messaging,test,test-web"
+  "-p rust-boot-framework --no-default-features"
+  "-p rust-boot-framework --features data"
+  "-p rust-boot-framework --all-features"
+  "-p rust-boot-data-seaorm"
+  "-p rust-boot-data-sqlx"
 )
 for combo in "${MATRIX[@]}"; do
   # shellcheck disable=SC2086
@@ -131,18 +133,6 @@ for t in "-p rust-boot-test --features web" "-p rust-boot-messaging" "-p rust-bo
     fail "cargo test $t"
   fi
 done
-
-# ------------------------------------------------------------ negative checks
-
-step "data starters are mutually exclusive (must NOT compile)"
-if out=$(cargo check -q -p rust-boot-autoconfigure --features data-seaorm,data-sqlx 2>&1); then
-  fail "data-seaorm + data-sqlx compiled: the compile_error! guard is gone"
-elif ! printf '%s' "$out" | grep -q "mutually exclusive"; then
-  fail "guard fired but not with the named message:"
-  printf '%s\n' "$out" | tail -6
-else
-  note "exclusion guard fires with the named message"
-fi
 
 step "examples are never publishable"
 for ex in hello-world web-demo sample-rust-boot; do

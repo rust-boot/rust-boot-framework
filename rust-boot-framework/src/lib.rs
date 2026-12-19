@@ -71,18 +71,27 @@
 //! | `security-jwt` | `security` + JWT verification (`JwtAuthenticator`) | <https://docs.rs/rust-boot-security> |
 //! | `security-jwt-jwks` | `security-jwt` + HTTP JWKS fetcher (`HttpJwksSource`) | <https://docs.rs/rust-boot-security> |
 //! | `observability` | `rust-boot-observability` (tracing, OTel, Prometheus metrics) | <https://docs.rs/rust-boot-observability> |
-//! | `data` | `rust-boot-data` (`DataAccess`, `TxState`, `CrudRepo`, `Migrator`) | <https://docs.rs/rust-boot-data> |
-//! | `data-seaorm` | `data` + `rust-boot-data-seaorm` (SeaORM adapter) | <https://docs.rs/rust-boot-data-seaorm> |
-//! | `data-sqlx` | `data` + `rust-boot-data-sqlx` (sqlx adapter) | <https://docs.rs/rust-boot-data-sqlx> |
+//! | `data` *(default)* | `rust-boot-data` (`DataAccess`, `TxState`, `CrudRepo`, `Migrator`) | <https://docs.rs/rust-boot-data> |
 //! | `actuator` | `rust-boot-actuator` + `observability` (`/health`, `/info`, `/metrics`, `/env`, `/components`) | <https://docs.rs/rust-boot-actuator> |
 //! | `messaging` | `rust-boot-messaging` (`MessageHeaders`, `LoopbackBus`) | <https://docs.rs/rust-boot-messaging> |
 //! | `test` | `rust-boot-test` (`TestApp`, `mockall`, graph pruning) | <https://docs.rs/rust-boot-test> |
 //! | `test-web` | `test` + `web` + `rust-boot-test/web` (`TestServer`, `web_slice`) | <https://docs.rs/rust-boot-test> |
 //! | `experimental-transactional` | Reserved for future `#[transactional]` macro support (currently a no-op) | — |
 //!
-//! > **Note on data starters:** `data-seaorm` and `data-sqlx` are **mutually
-//! > exclusive**; enabling more than one `data-*` feature triggers a
-//! > compile-time error.
+//! # Choosing a database adapter
+//!
+//! `data` (the [`rust-boot-data`](https://docs.rs/rust-boot-data) boundary)
+//! is enabled by default. Choose your ORM/driver by adding the adapter crate
+//! alongside `rust-boot-framework` in `Cargo.toml`:
+//!
+//! - **SeaORM (recommended default):** `rust-boot-data-seaorm` (<https://docs.rs/rust-boot-data-seaorm>)
+//! - **sqlx:** `rust-boot-data-sqlx` (<https://docs.rs/rust-boot-data-sqlx>)
+//!
+//! ```toml
+//! [dependencies]
+//! rust-boot-framework = { version = "0.1", features = ["web"] }
+//! rust-boot-data-seaorm = "0.1" # or rust-boot-data-sqlx = "0.1"
+//! ```
 //!
 //! > **Macro feature requirements:** `#[controller]` and `#[pre_authorize]`
 //! > are re-exported at the crate root for convenience, and expand to paths in

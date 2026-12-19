@@ -19,17 +19,16 @@ developer experience of Spring Boot to the Rust ecosystem.
 > the actuator (`/actuator/{health,info,metrics,env,components}` —
 > descriptor-slice introspection, redacted config, health indicator model
 > in core), autoconfigure (Cargo-feature-gated default-component modules
-> with TypeId back-off, `context:` config feeding web's propagator,
-> compile-time data-starter mutual exclusion), the **messaging** contract
+> with TypeId back-off and `context:` config feeding web's propagator),
+> the **messaging** contract
 > (`MessageHeaders: ContextCarrier`, `publish_headers`/`consume_context`,
 > `LoopbackBus` dummy — no bearer on an event in either direction, regardless of
 > config; no broker yet), and the **test harness** (`TestApp`: isolated config,
 > `replace`/`replace_dyn` mock seams, controller-seeded graph slicing;
 > `TestServer`: the real layered router in-process, no sockets), and release
 > polish (13): dual license files + full crate metadata, MSRV **1.94** pinned and
-> compile-verified, `./ci.sh` as the single definition of green (19-combination
-> feature matrix, the data-starter exclusion *negative* check, rustdoc under
-> `-D warnings`), every error response normalized to `application/problem+json`
+> compile-verified, `./ci.sh` as the single definition of green (feature
+> matrix, rustdoc under `-D warnings`), every error response normalized to `application/problem+json`
 > including axum's own rejections, and `web-demo` split into a library so the
 > demo is regression-tested rather than curl-checked. See
 > [`progress-plan.md`](progress-plan.md)
