@@ -218,7 +218,8 @@ Request
   → ContextLayer            (ADR-0006 §4: extract headers → RequestContext → task-local + span)
   → TraceLayer              (tower-http trace; reads context to attach correlation fields)
   → CorsLayer               (tower-http CORS)
-  → AuthLayer               (rust-boot-security: authentication + authorization)
+  → CsrfLayer               (rust-boot-security: double-submit for cookie auth, ADR-0022)
+  → AuthLayer               (rust-boot-security: JWT or session authentication + authorization, ADR-0020/0022)
   → ErrorMappingLayer       (AppError / panic → HTTP + ProblemDetail)
   → Router                  (assemble_router)
 Response

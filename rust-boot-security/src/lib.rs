@@ -44,6 +44,16 @@
 //!   a **credential**, not a principal. Use [`Principal`] when you need
 //!   authenticated facts.
 //!
+//! ## Browser sessions (feature `session`, ADR-0022)
+//!
+//! [`SessionAuthenticator`] resolves an opaque `HttpOnly` session cookie
+//! through a [`SessionStore`] into the same [`Principal`], so role guards work
+//! identically for cookie and bearer clients. [`SessionManager`] is the
+//! login/logout half (issue, rotate, destroy), and
+//! [`middleware::require_csrf`] enforces the double-submit CSRF check on
+//! unsafe methods whenever cookie authentication is in play. Cookies are
+//! terminated at this boundary and never propagated outbound (ADR-0006/0012).
+//!
 //! Errors map onto the web layer's RFC 7807 [`rust_boot_web::AppError`] (401 `Unauthorized`)
 //! so handlers return `Result<_, AppError>` uniformly. Method-security
 //! *pointcuts* remain out of scope (HLD-01 N5); per-handler role guards ship as
@@ -60,10 +70,14 @@
 mod authn;
 mod bearer;
 mod context;
+#[cfg(feature = "session")]
+pub mod csrf;
 mod extractors;
 pub mod middleware;
 pub mod pre_authorize;
 mod principal;
+#[cfg(feature = "session")]
+pub mod session;
 
 #[cfg(feature = "jwt")]
 pub mod jwt;
@@ -71,11 +85,18 @@ pub mod jwt;
 pub use authn::{AuthError, Authenticator};
 pub use bearer::Bearer;
 pub use context::{current_principal, require_principal, with_principal};
+#[cfg(feature = "session")]
+pub use csrf::{CsrfConfig, CsrfGuard, CsrfInitError};
 pub use extractors::{CurrentUser, RequireAnyRole, RequireAuth, RoleSet};
 pub use pre_authorize::{authorize, Requirement};
 pub use principal::{
     ClaimLogPolicy, Claims, Principal, Role, RoleError, MAX_GRANT_LEN, REDACTED_CLAIM_VALUE,
     ROLE_PREFIX, SCOPE_PREFIX,
+};
+#[cfg(feature = "session")]
+pub use session::{
+    InMemorySessionStore, SameSite, Session, SessionAuthenticator, SessionConfig,
+    SessionCookieConfig, SessionError, SessionManager, SessionStore,
 };
 
 #[cfg(feature = "jwt-jwks")]

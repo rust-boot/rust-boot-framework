@@ -8,7 +8,7 @@ implementation note lives *in the ADR itself* and is listed in
 [Divergence log](#divergence-log-amendments--implementation-notes) — an ADR that
 silently drifts from the code is worse than no ADR.
 
-- **21 ADRs**, all accepted, dated 2026-11-21 → 2026-12-13.
+- **22 ADRs**, all accepted, dated 2026-11-21 → 2026-12-22.
 - 5 carry amendments/notes that changed the decision's *shape* (0008, 0016, 0017, 0013, 0020).
 - 2 are accepted-but-unbuilt (0018: the flag exists, the macro is deferred to 6b;
   0021: the pattern log format is specified, the formatter is not written).
@@ -54,6 +54,7 @@ silently drifts from the code is worse than no ADR.
 | [0016](0016-contextcarrier-http-independent.md) | `ContextCarrier` is HTTP-independent | Core stays HTTP-free. **Amended 2026-11-25: bindings ship as newtypes** (`HeaderMapCarrier`), since a direct impl would be an orphan violation | `carrier.rs` in web/http-client, `MessageHeaders` in messaging |
 | [0013](0013-secretstring-secrecy-crate.md) | `SecretString` via the `secrecy` crate | No hand-rolled secret wrapper. **Note 2026-11-26: two factual corrections** — `SecretString` *is* `Clone`; the real leak guard is `!Serialize` | `SecurityContext`, `SerializableSecret`, `/actuator/env` redaction |
 | [0020](0020-authentication-principal-jwt.md) | Authentication: `Principal` + `Authenticator` + `JwtAuthenticator` (feature `jwt`/`jwt-jwks`) | **Amends N5:** authentication and per-handler role guards are in scope; pointcut method security stays out. Exactly one key source (`jwks-url` \| `public-key` \| `secret`), alg allow-list, `none` rejected, 401 ≠ 403 | `Principal`, `Role`, `Claims`, `Authenticator`, `RequireAnyRole`, `require_authenticated`, `JwtConfig` |
+| [0022](0022-session-cookie-auth-csrf.md) | Browser session authentication + CSRF (feature `session`) | Opaque 244-bit server-side session ids in an `HttpOnly` cookie, pluggable `SessionStore` via `register_dyn`, rotation on login, double-submit CSRF on unsafe methods, 401 ≠ 403, cookies never propagated | `SessionStore`, `InMemorySessionStore`, `SessionManager`, `SessionAuthenticator`, `CsrfGuard`, `require_csrf` |
 
 ### Observability & logging
 

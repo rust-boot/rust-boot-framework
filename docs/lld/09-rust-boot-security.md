@@ -1,4 +1,4 @@
-# LLD 09 — `rust-boot-security` (authentication, JLE/JWKS, guards)
+# LLD 09 — `rust-boot-security` (authentication, JWT/JWKS, session cookies, guards)
 
 > **Status (2026-12-13, ADR-0020):** as-built. Extraction (`Bearer`,
 > `RequireAuth`, `CurrentUser`) shipped in increment 9; authentication
@@ -6,6 +6,10 @@
 > middleware, and `RequireAnyRole` shipped in the authentication increment.
 > Pointcut-style method security remains out of scope (HLD-01 N5); SpEL remains
 > out of scope for predicates (HLD-01 N6).
+>
+> **Status (2026-12-22, ADR-0022):** browser session authentication
+> (`SessionStore`, `SessionAuthenticator`, cookie/CSRF helpers) shipped under
+> the `session` feature; see §8. OIDC login flows remain out of scope.
 
 ## 1. Scope and layering
 
@@ -14,7 +18,8 @@
 | Layer | Mechanism | Failure | Where |
 |---|---|---|---|
 | **Extraction** | `Bearer`, `RequireAuth`, `CurrentUser` over `RequestContext::security()` | 401 | `bearer.rs`, `extractors.rs` |
-| **Authentication** | `Authenticator` trait → `Principal` in request extensions | 401 (`AuthError`) | `authn.rs`, `middleware.rs`, `jwt.rs` |
+| **Authentication** | `Authenticator` trait → `Principal` in request extensions (`JwtAuthenticator`, `SessionAuthenticator`) | 401 (`AuthError`) | `authn.rs`, `middleware.rs`, `jwt.rs`, `session.rs` |
+| **Cookie CSRF** | `require_csrf` double-submit check for cookie-authenticated unsafe methods | 403 (`AppError::Forbidden`) | `csrf.rs`, `middleware.rs` |
 | **Authorization** | `RequireAnyRole<R>` or `principal.has_any_role(&[…])` | 403 (`AppError::Forbidden`) | `extractors.rs`, handler code |
 
 Rules this LLD treats as invariants:
@@ -86,6 +91,57 @@ Comparison is case-sensitive after normalization. This makes Spring's
 
 Query-side strings are normalized with the same parser, so
 `has_any_role(&["ROLE_acme-user"])` matches a stored `acme-user`.
+
+### 2.3 Session and CSRF types (feature `session`, ADR-0022)
+
+```rust
+pub struct Session {
+    id: String,                 // opaque lookup key; masked in Debug
+    principal: Principal,       // claims: None on the session path
+    created_at: SystemTime,
+    last_seen_at: SystemTime,
+    expires_at: SystemTime,
+}
+
+#[async_trait]
+pub trait SessionStore: Send + Sync + 'static {
+    async fn load(&self, id: &str) -> Result<Option<Session>, SessionError>;
+    async fn save(&self, session: Session) -> Result<(), SessionError>;
+    async fn delete(&self, id: &str) -> Result<(), SessionError>;
+    async fn touch(&self, id: &str, now: SystemTime)
+        -> Result<Option<Session>, SessionError>; // deletes when expired
+}
+
+pub struct InMemorySessionStore { /* RwLock<HashMap<String, Session>> */ }
+
+pub struct SessionCookieConfig {
+    pub name: String, pub path: String, pub domain: Option<String>,
+    pub secure: bool, pub same_site: SameSite,
+}
+
+pub struct SessionManager { /* store + cookie config + ttl */ }
+pub struct SessionAuthenticator { /* store + cookie config */ }
+
+pub struct CsrfConfig {
+    pub enabled: bool, pub cookie_name: String, pub header_name: String,
+    pub cookie_path: String, pub secure: bool, pub same_site: SameSite,
+    pub bypass_headers: Vec<String>,
+}
+pub struct CsrfGuard { /* csrf config + the session cookie name */ }
+pub enum CsrfInitError { Config(ConfigError), Invalid(SessionError) }
+
+pub enum SameSite { Strict, Lax, None }
+```
+
+- Ids are 64 hex characters (244 random bits, two UUIDv4 values); the CSRF token
+  uses the same generator. Neither is derived from the principal.
+- `Session`'s `Debug` masks the id (it is a bearer-equivalent secret) and prints
+  only subject/roles through the `Principal` implementation.
+- The in-memory store uses `RwLock` interior mutability inside an immutable
+  singleton (ADR-0008); no lock is held across an `.await`.
+- `SessionStore` errors map to `AuthError::SessionStoreUnavailable` (401, fail
+  closed); no backend detail reaches the client.
+
 
 ## 3. Middleware and extractors
 
@@ -284,6 +340,7 @@ differences to probe a token.
 | `src/extractors.rs` | `Principal` 401, `RequireAnyRole` 401/403/200, existing presence extractors |
 | `tests/jwt.rs` | HS256 happy path, `Authorization` parsing, expiry, `alg:none`, missing-vs-empty grants, missing `sub`, wrong `iss`/`aud`, configurable claim name, static RSA PEM bound from YAML, key-source validation, `kid` selection (multi-key / single-key / unknown), 401 problem mapping, `Arc<dyn Authenticator>`, claims exposure + `sub` mirroring, claim-log redaction config |
 | `tests/jwks_http.rs` | in-process JWKS endpoint, YAML `jwks-url` binding, `kid` selection, one fetch across requests, unknown-`kid` 401 without refetch |
+| `tests/session.rs` | in-memory store save/load/touch/delete, expiry removal, cookie parsing across multiple `Cookie` headers, cookie attributes (`HttpOnly`, `SameSite`, `Secure`, `Max-Age`), authenticator 401 on missing/unknown/expired, CSRF safe-method bypass, stateless-header bypass, missing/mismatched token → 403, matching token → pass |
 
 ## 7. Non-goals / follow-ups
 
@@ -295,9 +352,75 @@ differences to probe a token.
   interprets a runtime expression.
 - **Runtime policy language** (CEL/Rhai) for ops-authored rules: separate,
   optional ADR; must keep `rust-boot-security` free of the interpreter.
-- **Revocation / introspection**: not implemented; `exp` is the revocation
-  window. A token-introspection `Authenticator` is the extension point.
+- **Revocation / introspection (bearer JWT)**: `exp` is the revocation window for
+  JWTs. Browser sessions *are* revocable (delete the store row, ADR-0022); a
+  token-introspection `Authenticator` remains the extension point.
 - **OIDC/OAuth2 flows** (authorization code, refresh, discovery): out of scope;
   the `Authenticator` trait can delegate to a dedicated crate.
 - **Role hierarchies** (`ROLE_admin` ⊃ `ROLE_user`): not modeled; expand at
   authentication time if needed, never at check time.
+- **Persistent session stores**: only `InMemorySessionStore` ships; a
+  SQLx/SeaORM store (and Redis for v2) implements the same trait.
+- **CSRF token binding**: the shipped double-submit compares two independent
+  random values; HMAC-binding the token to the session id is a later hardening
+  option (subdomain isolation is the residual risk).
+
+## 8. Browser session authentication and CSRF (ADR-0022, feature `session`)
+
+### 8.1 Configuration
+
+`security.session.*` (`SessionConfig`, plain serde, `deny_unknown_fields`):
+
+| Key | Default | Notes |
+|---|---|---|
+| `cookie-name` | `RUST_BOOT_SESSION` | |
+| `cookie-path` | `/` | |
+| `cookie-domain` | none | host-only when unset |
+| `secure` | `true` | `false` only for plain-HTTP local development |
+| `same-site` | `lax` | `strict`, `lax`, `none`; `none` requires `secure` |
+| `ttl-secs` | `1800` | stored `expires_at` is authoritative |
+
+`security.csrf.*` (`CsrfConfig`):
+
+| Key | Default | Notes |
+|---|---|---|
+| `enabled` | `true` | |
+| `cookie-name` | `RUST_BOOT_CSRF` | deliberately **not** `HttpOnly` |
+| `header-name` | `x-csrf-token` | |
+| `cookie-path` | `/` | |
+| `secure` | `true` | |
+| `same-site` | `lax` | |
+| `bypass-headers` | `[authorization, x-api-key]` | stateless clients |
+
+### 8.2 Authentication path
+
+```
+Cookie header → SessionCookieConfig::extract_id
+  → SessionStore::touch(id, now)
+       store error            → AuthError::SessionStoreUnavailable → 401
+       None (unknown/expired) → AuthError::InvalidToken            → 401
+       Some(session)          → session.principal (claims: None)
+```
+
+`SessionManager` owns the write half (`create`, `rotate`, `destroy`,
+`cookie_header`, `clear_cookie`); handlers call it on login/logout.
+`SessionAuthenticator` is per request and read-only. Login must call
+`rotate(old_id, principal)`: an id presented before login is deleted, so a
+pre-set cookie cannot survive privilege escalation (fixation).
+
+### 8.3 CSRF path
+
+`middleware::require_csrf` runs for every routed request; it reads the CSRF
+cookie and the configured header and compares them with
+`subtle::ConstantTimeEq` (length mismatch is an immediate reject). The decision
+table is ADR-0022 §4: safe method → pass; bypass header → pass; no cookies →
+pass; session cookie but no/mismatched token → **403**; equal token → pass.
+
+### 8.4 Cookie attributes and isolation
+
+`Set-Cookie` always includes `HttpOnly` (session only), `Path`, `SameSite`,
+`Max-Age` on login, and `Secure` unless explicitly disabled. The session cookie
+holds only the opaque id; the CSRF cookie holds only the random token. Neither
+is written to `RequestContext`, and `BootHttpClient` still cannot forward
+cookies (ADR-0006/0012, LLD-07 §2).
+

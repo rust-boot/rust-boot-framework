@@ -1,0 +1,21 @@
+[package]
+name = "session-demo"
+version.workspace = true
+edition.workspace = true
+publish = false
+description = "Session-cookie authentication + CSRF sample (ADR-0022)."
+
+[dependencies]
+rust-boot-framework = { workspace = true, features = ["web", "security-session"] }
+rust-boot-core = { workspace = true }
+rust-boot-web = { workspace = true }
+rust-boot-security = { workspace = true, features = ["session"] }
+axum = { workspace = true }
+tokio = { workspace = true, features = ["net"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+
+[dev-dependencies]
+rust-boot-test = { workspace = true, features = ["web"] }
+tower = { workspace = true }

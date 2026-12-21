@@ -179,6 +179,33 @@ impl<'a> TestRequest<'a> {
         self
     }
 
+    /// Add one cookie to the `Cookie` header (repeated calls accumulate).
+    ///
+    /// Browser-session authentication (ADR-0022) reads `Cookie`, so this is
+    /// the harness form of a cookie jar without pretending to be one.
+    #[must_use]
+    pub fn cookie(mut self, name: &str, value: &str) -> Self {
+        let pair = format!("{name}={value}");
+        if let Some((_, existing)) = self
+            .headers
+            .iter_mut()
+            .find(|(k, _)| k.eq_ignore_ascii_case("cookie"))
+        {
+            existing.push_str("; ");
+            existing.push_str(&pair);
+        } else {
+            self.headers.push(("cookie".to_string(), pair));
+        }
+        self
+    }
+
+    /// The CSRF echo header (`X-CSRF-Token`) for cookie-authenticated unsafe
+    /// requests (ADR-0022).
+    #[must_use]
+    pub fn csrf(self, token: &str) -> Self {
+        self.header("x-csrf-token", token)
+    }
+
     /// A JSON body (also sets `content-type`). A serialisation failure is a bug
     /// in the test, so it panics with the reason rather than returning a
     /// half-built request.

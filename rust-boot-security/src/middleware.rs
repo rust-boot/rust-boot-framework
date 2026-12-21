@@ -27,6 +27,9 @@ use rust_boot_web::AppError;
 
 use crate::Authenticator;
 
+#[cfg(feature = "session")]
+pub use crate::csrf::require_csrf;
+
 /// Authenticate the request, insert the [`Principal`](crate::Principal), and continue.
 ///
 /// `AuthError` converts to [`AppError::Unauthorized`] (401, RFC 7807). The

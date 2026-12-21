@@ -30,6 +30,10 @@ serde_json = { workspace = true }
 # instead, so this stays optional even for JWT users.
 reqwest = { workspace = true, optional = true }
 
+# Browser sessions + CSRF (feature `session`, ADR-0022).
+uuid = { workspace = true, optional = true }
+subtle = { workspace = true, optional = true }
+
 rust-boot-core = { workspace = true }
 rust-boot-web = { workspace = true }
 
@@ -38,6 +42,9 @@ tokio = { workspace = true }
 serde_json = { workspace = true }
 # `ServiceExt::oneshot` for the `#[pre_authorize]` router tests (no socket).
 tower = { workspace = true }
+# CSRF middleware tests build a tiny router in-process.
+axum = { workspace = true }
+http = { workspace = true }
 
 [features]
 default = []
@@ -46,6 +53,9 @@ default = []
 jwt = ["dep:jsonwebtoken", "dep:base64", "dep:serde"]
 # `jwks-url` support via the default `reqwest`-backed `JwksSource`.
 jwt-jwks = ["jwt", "dep:reqwest"]
+# Browser session authentication + CSRF (ADR-0022): `SessionStore`,
+# `SessionAuthenticator`, cookie helpers, and the CSRF double-submit guard.
+session = ["dep:uuid", "dep:subtle", "dep:serde"]
 
 [package.metadata.docs.rs]
 all-features = true

@@ -74,6 +74,10 @@ pub enum AuthError {
     /// The JWKS endpoint could not be reached or returned an unusable document.
     #[error("JWKS unavailable")]
     JwksUnavailable,
+    /// The browser-session store could not be reached (ADR-0022). Fail closed:
+    /// an unreachable store means the credential cannot be verified.
+    #[error("session store unavailable")]
+    SessionStoreUnavailable,
 }
 
 impl From<AuthError> for AppError {
