@@ -1454,7 +1454,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "hello-world"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rust-boot-core",
  "rust-boot-framework",
@@ -3187,7 +3187,7 @@ dependencies = [
 
 [[package]]
 name = "rust-boot-actuator"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "linkme",
@@ -3203,7 +3203,7 @@ dependencies = [
 
 [[package]]
 name = "rust-boot-autoconfigure"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "rust-boot-core",
@@ -3214,7 +3214,7 @@ dependencies = [
 
 [[package]]
 name = "rust-boot-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "figment",
@@ -3231,7 +3231,7 @@ dependencies = [
 
 [[package]]
 name = "rust-boot-data"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "rust-boot-core",
@@ -3244,7 +3244,7 @@ dependencies = [
 
 [[package]]
 name = "rust-boot-data-diesel"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "diesel",
  "diesel-async",
@@ -3253,7 +3253,7 @@ dependencies = [
 
 [[package]]
 name = "rust-boot-data-seaorm"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "rust-boot-core",
@@ -3265,7 +3265,7 @@ dependencies = [
 
 [[package]]
 name = "rust-boot-data-sqlx"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "rust-boot-data",
@@ -3275,7 +3275,7 @@ dependencies = [
 
 [[package]]
 name = "rust-boot-framework"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rust-boot-actuator",
  "rust-boot-autoconfigure",
@@ -3294,7 +3294,7 @@ dependencies = [
 
 [[package]]
 name = "rust-boot-http-client"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -3309,7 +3309,7 @@ dependencies = [
 
 [[package]]
 name = "rust-boot-macros"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "darling 0.20.11",
  "linkme",
@@ -3325,7 +3325,7 @@ dependencies = [
 
 [[package]]
 name = "rust-boot-messaging"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rust-boot-core",
  "serde",
@@ -3336,7 +3336,7 @@ dependencies = [
 
 [[package]]
 name = "rust-boot-observability"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "http-body-util",
@@ -3360,7 +3360,7 @@ dependencies = [
 
 [[package]]
 name = "rust-boot-security"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -3380,7 +3380,7 @@ dependencies = [
 
 [[package]]
 name = "rust-boot-test"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "mockall",
@@ -3395,7 +3395,7 @@ dependencies = [
 
 [[package]]
 name = "rust-boot-web"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -3510,7 +3510,7 @@ checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
 name = "sample-rust-boot"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -4952,7 +4952,7 @@ dependencies = [
 
 [[package]]
 name = "web-demo"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "axum",
