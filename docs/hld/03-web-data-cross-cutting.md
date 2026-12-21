@@ -133,7 +133,7 @@ Authentication and authorization are two mechanisms with two distinct failure co
 | Per-handler role requirement | `RequireAnyRole<R: RoleSet>` extractor, or `principal.has_any_role(&[…])` in the handler/service | **403** (`AppError::Forbidden`) |
 | Group/URL-level requirement | `route_layer(require_authenticated)` over a router group | 401 before the handler runs |
 
-- The verified `Principal { subject, roles, authorities }` is request-local: it is stored
+- The verified `Principal { subject, roles, authorities, claims }` is request-local: it is stored
   in request extensions, **not** in `SecurityContext`, because that context is propagated
   outbound (ADR-0006). Forwarding identity is a separate, explicit propagation policy.
 - Role/authority strings are normalized once at the authentication boundary (`Role::parse`

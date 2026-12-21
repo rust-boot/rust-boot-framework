@@ -125,6 +125,75 @@ async fn valid_hs256_token_yields_a_principal() {
 }
 
 #[tokio::test]
+async fn principal_exposes_verified_claims_and_mirrors_sub() {
+    let auth = JwtAuthenticator::new(hs_config()).expect("authenticator");
+    let principal = auth.authenticate_token(&hs_token(&claims())).await.unwrap();
+
+    let verified = principal.claims().expect("JWT principal carries claims");
+    // `sub` is a typed field on the decoded claims, mirrored back into the map.
+    assert_eq!(verified.get("sub").and_then(Value::as_str), Some("user-1"));
+    assert_eq!(
+        verified.get("scope").and_then(Value::as_str),
+        Some("orders:read orders:write")
+    );
+    assert!(verified.contains("roles"));
+
+    // Session/opaque authenticators leave claims empty: the type stays generic.
+    let session_like = rust_boot_security::Principal::new("u1", [], []);
+    assert!(session_like.claims().is_none());
+}
+
+#[tokio::test]
+async fn claim_values_are_redacted_in_debug_by_default() {
+    let mut token_claims = claims();
+    token_claims["tenant"] = json!("secret-tenant");
+
+    let auth = JwtAuthenticator::new(hs_config()).expect("authenticator");
+    let principal = auth
+        .authenticate_token(&hs_token(&token_claims))
+        .await
+        .unwrap();
+
+    let debug = format!("{principal:?}");
+    assert!(
+        debug.contains("tenant"),
+        "claim names stay visible: {debug}"
+    );
+    assert!(!debug.contains("secret-tenant"), "{debug}");
+}
+
+#[tokio::test]
+async fn loggable_claims_are_shown_and_sensitive_claims_still_win() {
+    let mut token_claims = claims();
+    token_claims["tenant"] = json!("secret-tenant");
+    token_claims["email"] = json!("dev@example.com");
+
+    let config = JwtConfig {
+        loggable_claims: vec!["tenant".to_owned(), "email".to_owned()],
+        sensitive_claims: vec!["email".to_owned()],
+        ..hs_config()
+    };
+    let auth = JwtAuthenticator::new(config).expect("authenticator");
+    let principal = auth
+        .authenticate_token(&hs_token(&token_claims))
+        .await
+        .unwrap();
+
+    let debug = format!("{principal:?}");
+    assert!(debug.contains("secret-tenant"), "{debug}");
+    assert!(!debug.contains("dev@example.com"), "{debug}");
+}
+
+#[tokio::test]
+async fn claim_logging_config_binds_from_yaml() {
+    let yaml = "security:\n  jwt:\n    secret: only-for-dev-only\n    loggable-claims: [sub]\n    sensitive-claims: [email]\n";
+    let config = config_from_yaml(yaml);
+    let typed = JwtConfig::from_config(&config).expect("security.jwt binds");
+    assert_eq!(typed.loggable_claims, ["sub"]);
+    assert_eq!(typed.sensitive_claims, ["email"]);
+}
+
+#[tokio::test]
 async fn authenticate_reads_the_authorization_header() {
     let auth = JwtAuthenticator::new(hs_config()).expect("authenticator");
     let mut headers = http::HeaderMap::new();

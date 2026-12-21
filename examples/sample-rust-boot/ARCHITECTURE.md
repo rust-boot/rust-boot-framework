@@ -252,9 +252,10 @@ impl ItemController {
   per-route `route_layer(authorize)`; it runs before body extraction.
 - Return `Result<Json<T>, AppError>`; `AppError` maps to RFC 7807 problem JSON
   (400 validation, 401, 403, 404, 500, 502).
-- `MeController::me` is the only handler that takes `Principal` and
-  `CurrentUser`: authorization is already covered elsewhere, it needs identity
-  data to render. That is the `@AuthenticationPrincipal` analogue.
+- `MeController::me` is the only handler that takes `Principal` and reads its
+  `claims()`: authorization is already covered elsewhere, it needs identity
+  data to render. That is the `@AuthenticationPrincipal` analogue. It no longer
+  re-decodes the token.
 - `failed(handler, error)` logs at ERROR and passes the `AppError` through.
 
 ### 3.4 Authentication adapter: `src/auth.rs`
@@ -264,10 +265,10 @@ does not do crypto itself:
 
 1. It delegates signature/`exp`/`iss` verification to
    `rust_boot_security::jwt::JwtAuthenticator`.
-2. **Only after verification** it base64-decodes the payload to read claims
-   (display data and Keycloak's nested roles).
-3. It maps `realm_access.roles` into `Role`s and builds
-   `Principal::new(subject, roles, authorities)`.
+2. It reads the verifier's `claims` (including Keycloak's nested
+   `realm_access.roles`) — no second decode.
+3. It maps `realm_access.roles` into `Role`s, copies the verifier's claims, and
+   builds `Principal::new(subject, roles, authorities).with_claims(claims)`.
 
 This is the extension seam: the framework verifier requires a flat roles claim;
 Keycloak nests it. A custom `Authenticator` adapts the claims without
@@ -353,8 +354,7 @@ TCP accept (axum::serve)
                         ├─ Inject<T>            from router Extension layers
                         ├─ Path<T>
                         ├─ Validated<Json<T>>   invalid → 400
-                        ├─ Principal            /api/me only
-                        └─ CurrentUser          /api/me only (bearer)
+                        ├─ Principal            /api/me only (reads claims())
                         └─ handler
                            └─ service method #[pre_authorize] → 401/403
                               └─ SeaORM / downstream

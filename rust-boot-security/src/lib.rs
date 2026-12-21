@@ -73,7 +73,10 @@ pub use bearer::Bearer;
 pub use context::{current_principal, require_principal, with_principal};
 pub use extractors::{CurrentUser, RequireAnyRole, RequireAuth, RoleSet};
 pub use pre_authorize::{authorize, Requirement};
-pub use principal::{Principal, Role, RoleError, MAX_GRANT_LEN, ROLE_PREFIX, SCOPE_PREFIX};
+pub use principal::{
+    ClaimLogPolicy, Claims, Principal, Role, RoleError, MAX_GRANT_LEN, REDACTED_CLAIM_VALUE,
+    ROLE_PREFIX, SCOPE_PREFIX,
+};
 
 #[cfg(feature = "jwt-jwks")]
 pub use jwt::HttpJwksSource;

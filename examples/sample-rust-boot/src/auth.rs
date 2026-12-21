@@ -5,15 +5,14 @@
 //! Its configured roles claim is a *top-level* claim, while Keycloak nests
 //! realm roles under `realm_access.roles`. This adapter keeps the framework
 //! verifier (no custom crypto) and maps that nested claim into a
-//! [`Principal`], so the stock Keycloak realm export can be used unchanged.
+//! [`Principal`], copying the verifier's claims through so nothing downstream
+//! has to re-decode the token.
 
 use std::sync::Arc;
 
-use base64::Engine as _;
 use rust_boot_core::async_trait;
 use rust_boot_security::jwt::{JwtAuthenticator, JwtConfig, JwtInitError};
-use rust_boot_security::{AuthError, Authenticator, Bearer, Principal, Role};
-use serde_json::Value;
+use rust_boot_security::{AuthError, Authenticator, Bearer, Claims, Principal, Role};
 
 use crate::config::SecurityConfig;
 
@@ -44,6 +43,18 @@ impl KeycloakAuthenticator {
             verifier: JwtAuthenticator::new(config)?,
         })
     }
+
+    /// Authenticate a raw token (used by tests and non-HTTP callers).
+    pub async fn authenticate_token(&self, token: &str) -> Result<Principal, AuthError> {
+        let verified = self.verifier.authenticate_token(token).await?;
+        let roles = roles_from_claims(verified.claims())?;
+        Ok(Principal::new(
+            verified.subject(),
+            roles,
+            verified.authorities().iter().cloned(),
+        )
+        .with_claims_opt(verified.claims().cloned()))
+    }
 }
 
 #[async_trait]
@@ -55,61 +66,32 @@ impl Authenticator for KeycloakAuthenticator {
             .to_str()
             .map_err(|_| AuthError::Malformed)?;
         let bearer = Bearer::from_header_value(raw)?;
-
-        // Signature/issuer/expiry are the framework verifier's decision.
-        let verified = self.verifier.authenticate_token(bearer.token()).await?;
-        let claims = decode_claims(bearer.token())?;
-
-        Ok(Principal::new(
-            verified.subject(),
-            roles_from_claims(&claims)?,
-            verified.authorities().iter().cloned(),
-        ))
+        self.authenticate_token(bearer.token()).await
     }
 }
 
-impl KeycloakAuthenticator {
-    /// Authenticate a raw token (used by tests and non-HTTP callers).
-    pub async fn authenticate_token(&self, token: &str) -> Result<Principal, AuthError> {
-        let verified = self.verifier.authenticate_token(token).await?;
-        let claims = decode_claims(token)?;
-        Ok(Principal::new(
-            verified.subject(),
-            roles_from_claims(&claims)?,
-            verified.authorities().iter().cloned(),
-        ))
-    }
-}
-
-/// Decode the JWT payload **after** the verifier accepted the token. This is
-/// not a second trust decision: it only reads claims for display and for the
-/// Keycloak role mapping.
-pub fn decode_claims(token: &str) -> Result<Value, AuthError> {
-    let payload = token.split('.').nth(1).ok_or(AuthError::InvalidToken)?;
-    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
-        .decode(payload.trim_end_matches('='))
-        .map_err(|_| AuthError::InvalidToken)?;
-    serde_json::from_slice(&bytes).map_err(|_| AuthError::InvalidClaims)
-}
-
-fn roles_from_claims(claims: &Value) -> Result<Vec<Role>, AuthError> {
-    let Some(roles) = claims.pointer("/realm_access/roles") else {
+/// Map Keycloak's nested `realm_access.roles` from the *verified* claims.
+fn roles_from_claims(claims: Option<&Claims>) -> Result<Vec<Role>, AuthError> {
+    let Some(roles) = claims
+        .and_then(|claims| claims.get("realm_access"))
+        .and_then(|realm| realm.get("roles"))
+    else {
         return Ok(Vec::new());
     };
     let mut parsed = Vec::new();
     match roles {
-        Value::Array(items) => {
+        serde_json::Value::Array(items) => {
             for item in items {
                 let raw = item.as_str().ok_or(AuthError::InvalidClaims)?;
                 parsed.push(Role::parse(raw).map_err(|_| AuthError::InvalidClaims)?);
             }
         }
-        Value::String(raw) => {
+        serde_json::Value::String(raw) => {
             for item in raw.split_whitespace() {
                 parsed.push(Role::parse(item).map_err(|_| AuthError::InvalidClaims)?);
             }
         }
-        Value::Null => {}
+        serde_json::Value::Null => {}
         _ => return Err(AuthError::InvalidClaims),
     }
     Ok(parsed)

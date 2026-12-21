@@ -35,7 +35,7 @@ use thiserror::Error;
 
 use crate::authn::{AuthError, Authenticator};
 use crate::bearer::Bearer;
-use crate::principal::{Principal, Role};
+use crate::principal::{ClaimLogPolicy, Claims, Principal, Role};
 
 /// The config prefix [`JwtConfig::from_config`] reads:
 /// `security.jwt.*` in `application.yml` (or `RUST_BOOT_SECURITY__JWT__*`).
@@ -73,6 +73,12 @@ pub struct JwtConfig {
     /// Claims that must be present. Subset of `exp`, `nbf`, `aud`, `iss`,
     /// `sub`; empty disables the required-claim check.
     pub required_claims: Vec<String>,
+    /// Claim names whose values may appear in logs. Empty (the default) means
+    /// every claim value is redacted in `Claims`' `Debug` output.
+    pub loggable_claims: Vec<String>,
+    /// Claim names that are always redacted in logs, even when listed in
+    /// `loggable_claims` (the deny-list wins).
+    pub sensitive_claims: Vec<String>,
 
     // ---- key source (exactly one) ----
     /// JWKS endpoint, e.g. `https://idp.example.com/.well-known/jwks.json`.
@@ -102,6 +108,8 @@ impl Default for JwtConfig {
             algorithms: vec!["RS256".to_owned()],
             leeway_secs: 60,
             required_claims: vec!["exp".to_owned(), "sub".to_owned()],
+            loggable_claims: Vec::new(),
+            sensitive_claims: Vec::new(),
             jwks_url: None,
             jwks_cache_ttl_secs: 3600,
             jwks_min_refresh_secs: 60,
@@ -258,6 +266,7 @@ pub struct JwtAuthenticator {
     validations: HashMap<Algorithm, Validation>,
     roles_claim: Option<String>,
     scope_claim: Option<String>,
+    claim_log: Arc<ClaimLogPolicy>,
 }
 
 enum KeyMaterial {
@@ -377,10 +386,16 @@ impl JwtAuthenticator {
             validations,
             roles_claim: non_empty(config.roles_claim),
             scope_claim: config.scope_claim.and_then(non_empty),
+            claim_log: Arc::new(ClaimLogPolicy::new(
+                config.loggable_claims,
+                config.sensitive_claims,
+            )),
         })
     }
 
-    /// Verify a raw JWT (no `Authorization` header parsing). Exposed for
+    /// Verify a raw JWT (no `Authorization` header parsing) and return the
+    /// mapped [`Principal`], carrying the verified claims
+    /// ([`Principal::claims`]) with `sub` mirrored into the map. Exposed for
     /// non-HTTP callers and tests.
     pub async fn authenticate_token(&self, token: &str) -> Result<Principal, AuthError> {
         let declared_alg = header_algorithm(token)?;
@@ -398,7 +413,7 @@ impl JwtAuthenticator {
             .expect("contains_key checked above");
 
         let key = self.resolve_key(header.kid.as_deref()).await?;
-        let data = decode::<Claims>(token, &key, validation).map_err(map_jwt_error)?;
+        let data = decode::<JwtClaims>(token, &key, validation).map_err(map_jwt_error)?;
         let claims = data.claims;
 
         let subject = claims
@@ -411,7 +426,14 @@ impl JwtAuthenticator {
             return Err(AuthError::MissingRoles);
         }
 
-        Ok(Principal::new(subject, roles, authorities))
+        // `sub` is a dedicated field on `JwtClaims`, so it is absent from the
+        // flattened map; mirror it back so `claims["sub"]` and
+        // `principal.subject()` agree.
+        let mut verified = claims.extra;
+        verified.insert("sub".to_owned(), Value::String(subject.clone()));
+
+        Ok(Principal::new(subject, roles, authorities)
+            .with_claims(Claims::new(verified, Arc::clone(&self.claim_log))))
     }
 
     async fn resolve_key(&self, kid: Option<&str>) -> Result<DecodingKey, AuthError> {
@@ -438,7 +460,7 @@ impl Authenticator for JwtAuthenticator {
 // ---------------------------------------------------------------- claims
 
 #[derive(Debug, Deserialize)]
-struct Claims {
+struct JwtClaims {
     #[serde(default)]
     sub: Option<String>,
     #[serde(flatten)]

@@ -12,7 +12,9 @@
 //! (`acme-user`, `orders:read`) and never guess about prefixes.
 
 use std::fmt;
+use std::sync::Arc;
 
+use serde_json::Value;
 use thiserror::Error;
 
 /// Spring's role prefix. Stripped by [`Role::parse`] when present.
@@ -121,16 +123,27 @@ impl PartialEq<&str> for Role {
 /// reads authorities prefixed `ROLE_`, while `hasAuthority` reads scopes like
 /// `orders:read`. Keeping the two lists apart makes the intent of a predicate
 /// explicit instead of relying on prefix conventions.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// `claims` is the optional verified claim map (JWT); a session or opaque-token
+/// authenticator leaves it `None`, so the type stays protocol-agnostic. Claims
+/// are verified facts, not the credential (the token never enters this type),
+/// but they can carry PII: their `Debug` output is redacted per
+/// [`ClaimLogPolicy`].
+///
+/// No `Eq`/`Hash`: `serde_json::Value` is only `PartialEq`, so `Principal`
+/// (and `Claims`) derive `Clone, PartialEq` only.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Principal {
     subject: String,
     roles: Vec<Role>,
     authorities: Vec<Role>,
+    claims: Option<Claims>,
 }
 
 impl Principal {
     /// Construct a principal from already-validated grants (custom
     /// [`Authenticator`](crate::Authenticator) implementations, tests).
+    /// Claims default to `None`; use [`Principal::with_claims`] to attach them.
     #[must_use]
     pub fn new(
         subject: impl Into<String>,
@@ -141,7 +154,23 @@ impl Principal {
             subject: subject.into(),
             roles: roles.into_iter().collect(),
             authorities: authorities.into_iter().collect(),
+            claims: None,
         }
+    }
+
+    /// Attach verified claims (builder form).
+    #[must_use]
+    pub fn with_claims(mut self, claims: Claims) -> Self {
+        self.claims = Some(claims);
+        self
+    }
+
+    /// Attach verified claims, or leave the principal claim-less for `None`
+    /// (the form a wrapper uses when it rebuilds a principal from another one).
+    #[must_use]
+    pub fn with_claims_opt(mut self, claims: Option<Claims>) -> Self {
+        self.claims = claims;
+        self
     }
 
     /// The issuer's stable identifier for this subject (`sub`).
@@ -160,6 +189,12 @@ impl Principal {
     #[must_use]
     pub fn authorities(&self) -> &[Role] {
         &self.authorities
+    }
+
+    /// The verified claims, when the credential carried them (JWT).
+    #[must_use]
+    pub fn claims(&self) -> Option<&Claims> {
+        self.claims.as_ref()
     }
 
     /// Whether the principal holds `role`, after normalizing `role` the same
@@ -191,6 +226,126 @@ impl Principal {
     #[must_use]
     pub fn has_any_authority(&self, authorities: &[&str]) -> bool {
         authorities.iter().any(|a| self.has_authority(a))
+    }
+}
+
+/// Marker written in place of a claim value the log policy forbids.
+pub const REDACTED_CLAIM_VALUE: &str = "<redacted>";
+
+/// Which verified claim *values* may appear in logs.
+///
+/// The default allows nothing: a value is logged only when its claim name is in
+/// `loggable` **and** not in `sensitive`. The deny-list wins, so widening the
+/// allow-list can never accidentally leak a known-sensitive claim. Claim
+/// *names* are always safe to show.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ClaimLogPolicy {
+    loggable: Vec<String>,
+    sensitive: Vec<String>,
+}
+
+impl ClaimLogPolicy {
+    /// Build a policy from an allow-list and a deny-list of claim names.
+    #[must_use]
+    pub fn new(
+        loggable: impl IntoIterator<Item = impl Into<String>>,
+        sensitive: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        Self {
+            loggable: loggable.into_iter().map(Into::into).collect(),
+            sensitive: sensitive.into_iter().map(Into::into).collect(),
+        }
+    }
+
+    /// Whether `claim`'s value may be logged: allow-listed and not sensitive.
+    #[must_use]
+    pub fn may_log(&self, claim: &str) -> bool {
+        self.loggable.iter().any(|name| name == claim)
+            && !self.sensitive.iter().any(|name| name == claim)
+    }
+
+    /// The allow-listed claim names.
+    #[must_use]
+    pub fn loggable(&self) -> &[String] {
+        &self.loggable
+    }
+
+    /// The deny-listed claim names (always masked).
+    #[must_use]
+    pub fn sensitive(&self) -> &[String] {
+        &self.sensitive
+    }
+}
+
+/// Verified claims carried by a [`Principal`], with log-safe `Debug`.
+///
+/// Holds the verified claim map (never the raw token) and the
+/// [`ClaimLogPolicy`] captured at authentication time. `Debug` prints every
+/// claim *name* but masks values the policy does not allow, so tracing a
+/// principal cannot leak PII by default.
+///
+/// Two `Claims` are equal when their claim maps are equal; the log policy is
+/// configuration, not identity, and does not participate.
+#[derive(Clone)]
+pub struct Claims {
+    map: serde_json::Map<String, Value>,
+    log: Arc<ClaimLogPolicy>,
+}
+
+impl Claims {
+    /// Wrap a verified claim map with the log policy to apply.
+    #[must_use]
+    pub fn new(map: serde_json::Map<String, Value>, log: Arc<ClaimLogPolicy>) -> Self {
+        Self { map, log }
+    }
+
+    /// One claim value by name.
+    #[must_use]
+    pub fn get(&self, claim: &str) -> Option<&Value> {
+        self.map.get(claim)
+    }
+
+    /// Whether the claim is present (even with a `null` value).
+    #[must_use]
+    pub fn contains(&self, claim: &str) -> bool {
+        self.map.contains_key(claim)
+    }
+
+    /// Every claim, in map order.
+    pub fn iter(&self) -> impl Iterator<Item = (&String, &Value)> {
+        self.map.iter()
+    }
+
+    /// The underlying map (read-only).
+    #[must_use]
+    pub fn as_map(&self) -> &serde_json::Map<String, Value> {
+        &self.map
+    }
+
+    /// The log policy applied to this map.
+    #[must_use]
+    pub fn log_policy(&self) -> &ClaimLogPolicy {
+        &self.log
+    }
+}
+
+impl fmt::Debug for Claims {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut entries = f.debug_map();
+        for (claim, value) in &self.map {
+            if self.log.may_log(claim) {
+                entries.entry(claim, value);
+            } else {
+                entries.entry(claim, &REDACTED_CLAIM_VALUE);
+            }
+        }
+        entries.finish()
+    }
+}
+
+impl PartialEq for Claims {
+    fn eq(&self, other: &Self) -> bool {
+        self.map == other.map
     }
 }
 
@@ -254,5 +409,56 @@ mod tests {
         assert!(p.has_authority("orders:read"));
         assert!(!p.has_authority("acme-user"));
         assert!(p.has_any_authority(&["orders:write", "SCOPE_orders:read"]));
+    }
+
+    fn claims_with(policy: ClaimLogPolicy) -> Claims {
+        let mut map = serde_json::Map::new();
+        map.insert("sub".into(), serde_json::json!("u1"));
+        map.insert("email".into(), serde_json::json!("dev@example.com"));
+        map.insert("tenant".into(), serde_json::json!("acme"));
+        Claims::new(map, Arc::new(policy))
+    }
+
+    #[test]
+    fn claims_debug_redacts_values_by_default() {
+        let debug = format!("{:?}", claims_with(ClaimLogPolicy::default()));
+        assert!(debug.contains("sub"), "{debug}");
+        assert!(!debug.contains("u1"), "{debug}");
+        assert!(!debug.contains("dev@example.com"), "{debug}");
+        assert!(debug.contains(REDACTED_CLAIM_VALUE), "{debug}");
+    }
+
+    #[test]
+    fn claim_log_policy_allow_lists_and_sensitive_wins() {
+        let policy = ClaimLogPolicy::new(["tenant", "email"], ["email"]);
+        assert!(policy.may_log("tenant"));
+        assert!(!policy.may_log("email"));
+        assert!(!policy.may_log("sub"));
+
+        let debug = format!("{:?}", claims_with(policy));
+        assert!(debug.contains("acme"), "{debug}");
+        assert!(!debug.contains("dev@example.com"), "{debug}");
+    }
+
+    #[test]
+    fn claims_equality_ignores_the_log_policy() {
+        assert_eq!(
+            claims_with(ClaimLogPolicy::default()),
+            claims_with(ClaimLogPolicy::new(["sub"], [] as [&str; 0]))
+        );
+    }
+
+    #[test]
+    fn principal_claims_are_optional() {
+        let bare = Principal::new("u1", [], []);
+        assert!(bare.claims().is_none());
+
+        let with = bare.with_claims(claims_with(ClaimLogPolicy::default()));
+        assert_eq!(
+            with.claims()
+                .and_then(|claims| claims.get("tenant"))
+                .and_then(Value::as_str),
+            Some("acme")
+        );
     }
 }

@@ -3514,7 +3514,6 @@ version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",
- "base64 0.22.1",
  "chrono",
  "jsonwebtoken",
  "reqwest 0.12.28",
