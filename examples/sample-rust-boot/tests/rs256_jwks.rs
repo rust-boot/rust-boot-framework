@@ -71,6 +71,15 @@ async fn rs256_token_is_verified_against_a_fetched_jwks() {
     assert!(principal.has_role("acme-admin"));
     assert!(principal.has_role("acme-user"));
     assert!(principal.has_role("offline_access"));
+
+    // The verified claims travel with the principal (no second decode), and
+    // `sub` is mirrored into the map.
+    let claims = principal.claims().expect("principal carries claims");
+    assert_eq!(
+        claims.get("sub").and_then(|v| v.as_str()),
+        Some("621f8db9-52c6-4c28-a7dd-401aac384821")
+    );
+    assert!(claims.get("realm_access").is_some());
 }
 
 #[tokio::test]

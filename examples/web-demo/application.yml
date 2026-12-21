@@ -85,6 +85,10 @@ context:
 #     scope-claim: scope
 #     leeway-secs: 60
 #     required-claims: [exp, sub]
+#     # Claim logging (ADR-0020, 2026-12-21): values are redacted in `Debug`
+#     # unless allow-listed here; `sensitive-claims` always wins.
+#     loggable-claims: [sub]
+#     sensitive-claims: [email, name]
 #     jwks-url: https://idp.example.com/.well-known/jwks.json
 #
 #     # ...or a hardcoded public key instead of a JWKS endpoint:

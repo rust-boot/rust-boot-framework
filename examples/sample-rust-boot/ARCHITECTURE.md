@@ -355,7 +355,6 @@ TCP accept (axum::serve)
                         ├─ Path<T>
                         ├─ Validated<Json<T>>   invalid → 400
                         ├─ Principal            /api/me only (reads claims())
-                        └─ CurrentUser          bearer credential (raw)
                         └─ handler
                            └─ service method #[pre_authorize] → 401/403
                               └─ SeaORM / downstream

@@ -1,6 +1,6 @@
 # rust-boot — Progress & Plan
 
-> **Last updated:** 2026-12-13
+> **Last updated:** 2026-12-21
 > **Repo:** `/Users/saurabhsuman/Documents/Idea/code/rust-boot`
 > **State:** Increments 1–12 green and committed. 6a: data boundary +
 > `TxState` guard + SeaORM/sqlx; 7: `BootHttpClient`; 8: observability
@@ -46,6 +46,11 @@
 > narrowed, not removed: pointcut method security stays out. This is the
 > increment that makes `@PreAuthorize("hasAnyRole(...)")` expressible as a typed
 > Rust guard instead of a doc-level "out of scope".
+> **Claims amendment (2026-12-21):** `Principal` now carries an optional verified
+> `Claims` map (`None` for session/opaque tokens), `sub` is mirrored into the map,
+> and claim logging is redacted by default with `loggable-claims`/`sensitive-claims`.
+> `KeycloakAuthenticator` and `/api/me` read verified claims instead of re-decoding
+> the token; `serde_json` is now a mandatory dependency of `rust-boot-security`.
 > `cargo test --workspace` passes (262 tests) and `./ci.sh --live` is green;
 > `hello-world` and `web-demo` both run end-to-end.
 

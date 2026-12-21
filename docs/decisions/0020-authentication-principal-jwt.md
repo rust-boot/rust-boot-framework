@@ -1,6 +1,6 @@
 # 0020. Authentication principal + JWT verification (`Principal`, `Authenticator`, `JwtAuthenticator`)
 
-- **Status:** accepted
+- **Status:** accepted (amended 2026-12-21: verified claims on `Principal`)
 - **Date:** 2026-12-13
 - **Amends:** HLD-01 **N5** (clarifies that *authentication* is in scope; pointcut-style method security stays out), ADR-0013 (secret discipline applies to the HMAC key), ADR-0006 §2 (the principal is request-local, not propagated).
 
@@ -507,44 +507,38 @@ async fn validates_array_scopes_required_exp_and_verified_claims() {
 }
 ```
 
-### TODO (implementation follow-ups)
+### Implementation (2026-12-21)
 
-- [ ] **`rust-boot-security/src/principal.rs`**: add `Claims` (wrapping
-  `serde_json::Map<String, Value>` + a redaction set), add
-  `claims: Option<Claims>` to `Principal`, drop the `Eq`/`Hash` derives, and
-  implement `Debug` manually with value redaction. Add `Claims::get` /
-  iteration and a `Principal::claims()` accessor.
-- [ ] **`rust-boot-security/src/jwt.rs`**: populate `claims: Some(...)` from
-  `claims.extra`, mirror `sub` back into the map, and thread `loggable-claims`
-  / `sensitive-claims` from `JwtConfig` into the redaction set.
-  `authenticate_token` keeps returning `Result<Principal, AuthError>`.
-- [ ] **`rust-boot-security/Cargo.toml`**: move `serde_json` (and `serde`) from
-  optional to mandatory, and update the `jwt` feature accordingly.
-- [ ] **`examples/sample-rust-boot/src/auth.rs`**: in `KeycloakAuthenticator`,
-  drop `decode_claims`; read `realm_access.roles` from the verifier's
-  `principal.claims()`, and copy the verifier's claims into the rebuilt
-  principal (`Principal::new(...).with_claims(...)` or equivalent).
-- [ ] **`examples/sample-rust-boot/src/controllers.rs`**: `MeController::me`
-  reads `exp`/`name`/`email`/`preferred_username` from `principal.claims()`
-  instead of `decode_claims`, so the direct `base64` dependency in the example
-  can be removed.
-- [ ] **Tests (`rust-boot-security` & `examples/sample-rust-boot`)**:
-  - Update `Principal::new` call sites (add the claims argument) in
-    `principal.rs`, `extractors.rs`, `context.rs`, `jwt.rs`,
-    `pre_authorize.rs`, and `tests/*`; `rs256_jwks.rs` now reads claims via
-    `principal.claims()`.
-  - Add integration tests covering:
-    1. Array-valued `scopes` with `scope-claim: scopes` and
-       `#[pre_authorize("hasAuthority('payment.read')")]` (`200` when present,
-       `403` when missing).
-    2. Custom claim extraction (`admin`, `name`, `realm_access.roles`) and
-       `sub` mirroring from `principal.claims()`.
-    3. Claim-log redaction: `sensitive-claims`/`loggable-claims` mask `Debug`
-       output; default redacts all values.
-    4. Rejection (`401`) when `exp` is missing under default `required-claims`,
-       expired, or tampered.
-- [ ] **(Optional future enhancement)**:
-  - `exclude-claims` to drop sensitive claims from the map entirely (data
-    minimization — the handler never sees them).
-  - JSON Pointer syntax (e.g. `roles-claim: "/realm_access/roles"`) in
-    `JwtConfig` so nested IdP role claims work via configuration alone.
+- [x] **`rust-boot-security/src/principal.rs`**: `Claims` wraps the verified
+  map + an `Arc<ClaimLogPolicy>`; `Principal` carries `claims: Option<Claims>`
+  and exposes `claims()`; `with_claims`/`with_claims_opt` are the builder
+  (so `Principal::new` keeps its 3-argument form and existing call sites).
+  Derives are now `Clone, PartialEq` (`Eq`/`Hash` dropped), and `Claims` has a
+  manual redacting `Debug`.
+- [x] **`rust-boot-security/src/jwt.rs`**: `JwtConfig` gains
+  `loggable-claims`/`sensitive-claims`; `authenticate_token` keeps returning
+  `Result<Principal, AuthError>`, mirrors `sub` into the map, and attaches the
+  verified claims. The private decode struct was renamed `JwtClaims`.
+- [x] **`rust-boot-security/Cargo.toml`**: `serde_json` is now mandatory
+  (`serde` stays optional under `jwt`).
+- [x] **`examples/sample-rust-boot/src/auth.rs`**: `KeycloakAuthenticator`
+  reads `realm_access.roles` from the verifier's claims, copies them into the
+  rebuilt principal, and `decode_claims` is gone.
+- [x] **`examples/sample-rust-boot/src/controllers.rs`**: `MeController::me`
+  takes only `Principal` and renders from `claims()`; the sample's direct
+  `base64` dependency was removed.
+- [x] **Tests**:
+  - `rust-boot-security/tests/jwt.rs`: claims exposure + `sub` mirroring,
+    default `Debug` redaction, allow-list vs deny-list, YAML binding of the new
+    keys.
+  - `examples/sample-rust-boot/tests/rs256_jwks.rs`: verified claims
+    (`realm_access`, mirrored `sub`) reach the principal through the Keycloak
+    adapter.
+  - Existing `Principal::new` call sites needed no change (builder form).
+
+### Follow-ups (optional)
+
+- [ ] `exclude-claims` to drop sensitive claims from the map entirely (data
+  minimization — the handler never sees them).
+- [ ] JSON Pointer syntax (e.g. `roles-claim: "/realm_access/roles"`) in
+  `JwtConfig` so nested IdP role claims work via configuration alone.

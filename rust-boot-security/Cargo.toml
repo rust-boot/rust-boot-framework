@@ -22,7 +22,9 @@ tokio = { workspace = true }
 jsonwebtoken = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
-serde_json = { workspace = true, optional = true }
+# Mandatory since the 2026-12-21 ADR-0020 amendment: `Principal` carries an
+# optional verified-claims map.
+serde_json = { workspace = true }
 
 # JWKS over HTTP (feature `jwt-jwks`). A `JwksSource` impl can be supplied
 # instead, so this stays optional even for JWT users.
@@ -41,7 +43,7 @@ tower = { workspace = true }
 default = []
 # Verification of JWTs into a `Principal`. Adds no HTTP capability: a static
 # public key / HMAC secret is enough; JWKS is the next feature up.
-jwt = ["dep:jsonwebtoken", "dep:base64", "dep:serde", "dep:serde_json"]
+jwt = ["dep:jsonwebtoken", "dep:base64", "dep:serde"]
 # `jwks-url` support via the default `reqwest`-backed `JwksSource`.
 jwt-jwks = ["jwt", "dep:reqwest"]
 

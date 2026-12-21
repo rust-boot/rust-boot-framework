@@ -9,10 +9,9 @@ use axum::http::StatusCode;
 use axum::Json;
 use chrono::{DateTime, SecondsFormat, Utc};
 use rust_boot_framework::controller;
-use rust_boot_security::{CurrentUser, Principal};
+use rust_boot_security::Principal;
 use rust_boot_web::prelude::*;
 
-use crate::auth::decode_claims;
 use crate::dto::{ItemRequest, ItemResponse};
 use crate::service::{DownstreamService, ItemService};
 
@@ -148,22 +147,16 @@ pub struct MeController;
 #[controller("/api/me")]
 impl MeController {
     /// The validated identity, as the React UI expects it. The token's
-    /// signature/issuer/expiry were already checked by the middleware; this
-    /// handler only renders claims (plus the principal's normalized roles).
+    /// signature/issuer/expiry were already checked by the middleware, and the
+    /// verified claims travel on the principal — no second decode.
     #[get("")]
     #[pre_authorize("isAuthenticated()")]
-    async fn me(
-        principal: Principal,
-        user: CurrentUser,
-    ) -> Result<Json<serde_json::Value>, AppError> {
+    async fn me(principal: Principal) -> Result<Json<serde_json::Value>, AppError> {
         tracing::info!(handler = "MeController::me", "handling request");
-        let claims = decode_claims(user.bearer().token()).map_err(|e| {
-            failed(
-                "MeController::me",
-                AppError::Internal(anyhow::anyhow!(
-                    "validated token payload could not be decoded: {e}"
-                )),
-            )
+        let claims = principal.claims().ok_or_else(|| {
+            AppError::Internal(anyhow::anyhow!(
+                "authenticated principal carries no verified claims"
+            ))
         })?;
 
         let mut roles: Vec<String> = principal

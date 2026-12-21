@@ -44,6 +44,11 @@ pub struct Principal {
     claims: Option<Claims>,           // verified claims; None for session/opaque
 }
 
+// Verified claim map + the log policy captured at authentication time.
+// Manual `Debug`: names visible, values redacted unless allow-listed.
+pub struct Claims { /* … */ }
+pub struct ClaimLogPolicy { /* loggable, sensitive */ }
+
 #[async_trait]
 pub trait Authenticator: Send + Sync + 'static {
     async fn authenticate(&self, headers: &HeaderMap) -> Result<Principal, AuthError>;
@@ -190,7 +195,7 @@ raw header → Bearer::from_header_value (scheme check)
   → sub required
   → roles claim + scope claim
       neither configured claim present → MissingRoles
-  → Principal
+  → Principal (subject, roles, authorities + verified claims)
 ```
 
 `Claims` keeps `sub` typed and mirrors it back into the flattened map, so
@@ -275,9 +280,9 @@ differences to probe a token.
 
 | File | Covers |
 |---|---|
-| `src/principal.rs` | prefix normalization, invalid grants, role/authority separation, `has_any_role` query normalization |
+| `src/principal.rs` | prefix normalization, invalid grants, role/authority separation, `has_any_role` query normalization, claims `Debug` redaction (default + allow/deny lists), claims equality ignoring the log policy |
 | `src/extractors.rs` | `Principal` 401, `RequireAnyRole` 401/403/200, existing presence extractors |
-| `tests/jwt.rs` | HS256 happy path, `Authorization` parsing, expiry, `alg:none`, missing-vs-empty grants, missing `sub`, wrong `iss`/`aud`, configurable claim name, static RSA PEM bound from YAML, key-source validation, `kid` selection (multi-key / single-key / unknown), 401 problem mapping, `Arc<dyn Authenticator>` |
+| `tests/jwt.rs` | HS256 happy path, `Authorization` parsing, expiry, `alg:none`, missing-vs-empty grants, missing `sub`, wrong `iss`/`aud`, configurable claim name, static RSA PEM bound from YAML, key-source validation, `kid` selection (multi-key / single-key / unknown), 401 problem mapping, `Arc<dyn Authenticator>`, claims exposure + `sub` mirroring, claim-log redaction config |
 | `tests/jwks_http.rs` | in-process JWKS endpoint, YAML `jwks-url` binding, `kid` selection, one fetch across requests, unknown-`kid` 401 without refetch |
 
 ## 7. Non-goals / follow-ups
