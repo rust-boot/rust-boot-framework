@@ -53,7 +53,7 @@ silently drifts from the code is worse than no ADR.
 | [0012](0012-correlation-source-propagation-defaults.md) | Configurable correlation source + propagation defaults | Secure-by-default: metadata on, credentials/cookies off, whitelist empty | `PropagationPolicy`, `ContextConfig` (`#[config(prefix = "context")]`) |
 | [0016](0016-contextcarrier-http-independent.md) | `ContextCarrier` is HTTP-independent | Core stays HTTP-free. **Amended 2026-11-25: bindings ship as newtypes** (`HeaderMapCarrier`), since a direct impl would be an orphan violation | `carrier.rs` in web/http-client, `MessageHeaders` in messaging |
 | [0013](0013-secretstring-secrecy-crate.md) | `SecretString` via the `secrecy` crate | No hand-rolled secret wrapper. **Note 2026-11-26: two factual corrections** — `SecretString` *is* `Clone`; the real leak guard is `!Serialize` | `SecurityContext`, `SerializableSecret`, `/actuator/env` redaction |
-| [0020](0020-authentication-principal-jwt.md) | Authentication: `Principal` + `Authenticator` + `JwtAuthenticator` (feature `jwt`/`jwt-jwks`) | **Amends N5:** authentication and per-handler role guards are in scope; pointcut method security stays out. Exactly one key source (`jwks-url` \| `public-key` \| `secret`), alg allow-list, `none` rejected, 401 ≠ 403 | `Principal`, `Role`, `Authenticator`, `RequireAnyRole`, `require_authenticated`, `JwtConfig` |
+| [0020](0020-authentication-principal-jwt.md) | Authentication: `Principal` + `Authenticator` + `JwtAuthenticator` (feature `jwt`/`jwt-jwks`) | **Amends N5:** authentication and per-handler role guards are in scope; pointcut method security stays out. Exactly one key source (`jwks-url` \| `public-key` \| `secret`), alg allow-list, `none` rejected, 401 ≠ 403 | `Principal`, `Role`, `Claims`, `Authenticator`, `RequireAnyRole`, `require_authenticated`, `JwtConfig` |
 
 ### Observability & logging
 
@@ -76,6 +76,7 @@ Recorded in the ADRs; listed here so a reader can see where the code moved on.
 | 0018 | Accepted but unbuilt: the feature gate exists, the macro does not (deferred to 6b) | 2026-11-28, increment 13 audit |
 | 0020 | N5 narrowed, not removed: authentication (`Principal`/`Authenticator`/`JwtAuthenticator`) and per-handler role guards ship; pointcut-style method security remains out of scope | 2026-12-13, authentication increment |
 | 0020 | Opt-in request-local principal (`with_principal`) + method-level `#[pre_authorize]` body guard, so service signatures need no `&Principal`; the propagated `SecurityContext` is unchanged | 2026-12-13, sample parity |
+| 0020 | `Principal` carries optional verified `Claims` (session/opaque tokens keep `None`); `sub` is mirrored into the map; claim logging is redacted by default and configurable via `loggable-claims`/`sensitive-claims` | 2026-12-21, claims amendment |
 
 ## Status vocabulary
 

@@ -21,7 +21,8 @@ Rules this LLD treats as invariants:
 
 1. `AuthError` can only become 401. 403 is produced only by a role guard.
 2. A `Principal` contains no credential material and is `Clone`; it is safe in
-   extensions and logs.
+   request extensions. Claims are verified facts (not the credential) but may
+   carry PII, so their `Debug` output is redacted by default (see §4.2).
 3. Role/authority strings are parsed once (`Role::parse`) before they are stored;
    predicates never compare raw token strings.
 4. The principal is request-local. It is **not** written into
@@ -40,6 +41,7 @@ pub struct Principal {
     subject: String,
     roles: Vec<Role>,                 // configured roles claim
     authorities: Vec<Role>,           // configured scope claim
+    claims: Option<Claims>,           // verified claims; None for session/opaque
 }
 
 #[async_trait]
@@ -75,6 +77,7 @@ Comparison is case-sensitive after normalization. This makes Spring's
 | `has_role(r)` / `has_any_role(&[…])` | `roles` | `hasRole` / `hasAnyRole` |
 | `has_authority(a)` / `has_any_authority(&[…])` | `authorities` | `hasAuthority` |
 | `subject()` | `sub` | `authentication.principal.id` |
+| `claims()` | `claims` (`Option<&Claims>`) | the verified attribute map (`getTokenAttributes()` analogue) |
 
 Query-side strings are normalized with the same parser, so
 `has_any_role(&["ROLE_acme-user"])` matches a stored `acme-user`.
@@ -190,7 +193,8 @@ raw header → Bearer::from_header_value (scheme check)
   → Principal
 ```
 
-`Claims` keeps only `sub` and a flattened map; the library validates the raw
+`Claims` keeps `sub` typed and mirrors it back into the flattened map, so
+`principal.subject()` and `claims["sub"]` agree; the library validates the raw
 claims independently, so `exp`/`iss`/`aud` cannot be hidden by the typed shape.
 
 ### 4.2 Configuration (`security.jwt.*`)
@@ -208,6 +212,8 @@ read with `Config::extract_prefix`, and its **presence is required** — a
 | `algorithms` | `[RS256]` | token `alg` must be in this list |
 | `leeway-secs` | `60` | clock skew for `exp`/`nbf` |
 | `required-claims` | `[exp, sub]` | subset of `exp,nbf,aud,iss,sub`; unknown → startup error |
+| `loggable-claims` | none | allow-list: only these claim *values* may be logged |
+| `sensitive-claims` | none | deny-list: these claim values are always masked in logs |
 | `jwks-url` | none | key source 1 (`jwt-jwks`, or injected `JwksSource`) |
 | `jwks-cache-ttl-secs` | `3600` | freshness horizon |
 | `jwks-min-refresh-secs` | `60` | fetch floor; `0` is rejected |

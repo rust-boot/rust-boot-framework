@@ -41,9 +41,10 @@ implementation. Three parts:
 
 ```rust
 pub struct Principal {
-    subject: String,          // `sub`
-    roles: Vec<Role>,         // from the configured roles claim
-    authorities: Vec<Role>,   // from the configured scope claim
+    subject: String,            // stable identity (`sub` on the JWT path)
+    roles: Vec<Role>,           // from the configured roles claim
+    authorities: Vec<Role>,     // from the configured scope claim
+    claims: Option<Claims>,     // verified claims (2026-12-21 amendment); None for session/opaque
 }
 ```
 
@@ -54,8 +55,14 @@ pub struct Principal {
 - `roles` and `authorities` are separate fields, mirroring Spring's
   `hasRole`/`hasAuthority` distinction instead of relying on prefixes at the
   call site.
-- `Principal` is `Clone` and holds no credential material, so it may live in
-  request extensions and appear in logs. The token never enters it.
+- `claims` is `Option<Claims>`: `Some` when the authenticator verified
+  claim-bearing credentials (JWT), `None` for session/opaque tokens, so
+  `Principal` stays one shape for every credential type.
+- `Principal` is `Clone` and holds no credential material (the token never
+  enters it). Claims are verified *facts*, not the credential — but they can
+  carry PII, so their logging is governed by the claim-redaction config
+  (`loggable-claims`/`sensitive-claims`, 2026-12-21 amendment), not a derived
+  `Debug`.
 
 ### 2. `Authenticator` — the verification seam
 
@@ -137,6 +144,10 @@ security:
     leeway-secs: 60
     required-claims: [exp, sub]
 
+    # Claim logging (2026-12-21 amendment; optional):
+    loggable-claims: [sub]                     # only these claim values may be logged
+    sensitive-claims: [email, name]            # never logged, even if allow-listed
+
     # Exactly ONE of the following three:
     jwks-url: https://idp.example.com/.well-known/jwks.json   # needs `jwt-jwks`
     # public-key: |
@@ -198,6 +209,10 @@ Parity with the Spring annotation:
 - Feature-gated dependencies: `jsonwebtoken` + RSA/EC/Ed25519 (via
   `rust_crypto`) under `jwt`; `reqwest` under `jwt-jwks`. The default
   `security` feature remains extraction-only.
+- `Principal` now holds `Option<Claims>` (2026-12-21), which makes `serde_json`
+  a mandatory dependency (previously optional behind `jwt`) and shrinks the
+  derived traits to `Clone, PartialEq` (`serde_json::Value` is not `Eq`/`Hash`);
+  equality now compares claims.
 - No token revocation beyond `exp`: roles cached in a token are stale until it
   expires. Deployments that need immediate revocation must use short-lived
   tokens (or implement `Authenticator` with an introspection/cache step).
@@ -215,6 +230,10 @@ Parity with the Spring annotation:
    `mask_authorization_header` is the only sanctioned log form).
 6. Keep 401 (unauthenticated) and 403 (authenticated, not permitted) distinct.
 7. HS* secrets are for tests/dev; production uses asymmetric keys or JWKS.
+8. Never log claim *values*: `Claims` `Debug` masks values by default, and a
+   value reaches a log only if its claim is in `loggable-claims` and not in
+   `sensitive-claims`; never log the claims map wholesale (PII; 2026-12-21
+   amendment).
 
 ## Related
 
@@ -274,3 +293,258 @@ must use `with_principal`, and `tokio::spawn` does not inherit it (it is not
 part of the context `BootTask` propagates), so background work must capture the
 principal explicitly. Behavior is fail-closed: no principal → 401, missing
 grant → 403.
+
+## Amendment (2026-12-21): `Principal` carries verified claims, `sub` is mirrored, and claim logging is configurable
+
+**Context.** `JwtAuthenticator::authenticate_token` verifies the JWT via
+`jsonwebtoken::decode::<Claims>` and then discards `claims.extra`, returning a
+`Principal` that holds only `subject`, `roles`, and `authorities`. Custom
+`Authenticator` wrappers (such as `examples/sample-rust-boot/src/auth.rs`
+reading Keycloak's nested `realm_access.roles`, or apps reading `admin`,
+`name`, `acr`, `amr`, or tenant claims) are forced to base64-decode the JWT
+payload a second time after verification — duplicating parsing logic and
+inviting copy-paste bugs where a caller forgets to verify first. Handlers hit
+the same wall: `/api/me` re-decodes the token just to render display claims
+(`exp`, `name`, `email`, `preferred_username`).
+
+At the same time, real tokens vary in how authorities are carried: some IdPs
+emit a space-delimited `scope` string, while others emit a JSON array under a
+custom claim name such as `scopes: ["payment.read", ...]`. Production tokens
+must still satisfy standard validation (`exp`, `sub`, and typically `iss`/`aud`
+with asymmetric `RS256`/JWKS).
+
+**Decision.** `Principal` gains an optional verified-claims field; there is no
+parallel return type to thread:
+
+```rust
+pub struct Claims {
+    // Verified top-level claims (the decoded `claims.extra`), plus `sub` mirrored
+    // back in (see below). Exposes `get(name) -> Option<&Value>`; `Debug` masks
+    // values per the logging configuration.
+    map: serde_json::Map<String, serde_json::Value>,
+    // redaction set, captured at construction and carried with the principal
+}
+
+pub struct Principal {
+    subject: String,            // stable identity; populated from `claims["sub"]` on the JWT path
+    roles: Vec<Role>,           // from the configured roles claim
+    authorities: Vec<Role>,     // from the configured scope claim
+    claims: Option<Claims>,     // None for session/opaque tokens
+}
+```
+
+- **`claims` is `Option<Claims>`**, so `Principal` stays protocol-agnostic: a
+  session-cookie or opaque-token `Authenticator` builds a principal with
+  `claims: None` (or `Some` with its own attributes) and no JWT concept leaks
+  into the trait. The §1 "one shape for every credential type" promise holds.
+- **`subject` remains a dedicated field.** The JWT path reads `sub` from the
+  verified claims and *also* mirrors it back into the map, so
+  `principal.subject()` and `claims["sub"]` are the same value. `subject()`
+  returns the field — a session principal has a subject but no claims map — and
+  the field is populated from `claims["sub"]` at construction, giving one
+  origin.
+- **`Authenticator::authenticate` and `authenticate_token` signatures are
+  unchanged** (`Result<Principal, AuthError>`): the claims now ride *inside*
+  `Principal`, so the middleware → request extensions → handler path exposes
+  them with no second extractor and no `decode_claims` re-decode.
+- **Custom wrappers copy the verifier's claims.** `KeycloakAuthenticator` maps
+  `realm_access.roles` into `roles`, then copies the verifier's `Claims` into
+  the principal it rebuilds, so downstream reads one verified map.
+- **Claim logging is redacted by default and configurable.** `Claims` implements
+  `Debug` manually: claim *keys* are shown, *values* are masked unless
+  allow-listed. `security.jwt.loggable-claims` is the allow-list of the only
+  claims whose values may appear in logs; `security.jwt.sensitive-claims` is a
+  deny-list that is always masked even when otherwise allow-listed. The
+  redaction set is captured at construction and travels with the principal.
+
+- Authority checks like `#[pre_authorize("hasAuthority('payment.read')")]` work
+  directly with array-valued claims by setting `security.jwt.scope-claim`
+  (e.g. `scope-claim: scopes`), because `collect_grants` already accepts both
+  `Value::Array` of strings and `Value::String`.
+
+**Logging and PII.** Claims routinely carry PII (`email`, `name`,
+`preferred_username`, tenant ids). The framework guarantees its *own* logging
+never writes a claim value unless the claim is in `loggable-claims` and not in
+`sensitive-claims`; it cannot stop application code from logging
+`principal.claims().get("email")` by hand. For a hard guarantee, a future
+`exclude-claims` key would drop a claim from the map entirely so the handler
+never sees it (data minimization).
+
+**Required JWT attributes and configuration.**
+
+| Claim / Setting | Requirement | Why |
+|---|---|---|
+| `exp` | **Required** (`required-claims: [exp, sub]`, default) | Prevents infinite-lifetime stolen tokens |
+| `sub` | **Required** (`required-claims: [exp, sub]`, default) | Stable subject identity on `Principal` |
+| `iss` / `aud` | **Recommended** (`issuer` + `audience` set) | Prevents cross-tenant / cross-service token confusion |
+| `alg` / key | Asymmetric (`RS256`/`ES256`/`EdDSA`) + `jwks-url` or `public-key` | Avoids sharing symmetric secrets with resource servers |
+| `scopes` / `scope` | `scope-claim: scopes` (or `scope`) | Populates `Principal::authorities()` for `hasAuthority(...)` |
+
+### Validation examples
+
+#### 1. JWT payload + `application.yml`
+
+Payload (with `exp`, `sub`, `iss`, `aud`, and `scopes`):
+
+```json
+{
+  "sub": "1234567890",
+  "name": "John Doe",
+  "admin": true,
+  "iss": "https://idp.example.com",
+  "aud": "payments-api",
+  "iat": 1700000000,
+  "exp": 1700003600,
+  "scopes": [
+    "payment.read",
+    "payment.submit",
+    "payment.approve",
+    "account.read"
+  ]
+}
+```
+
+Configuration (`application.yml`):
+
+```yaml
+security:
+  jwt:
+    issuer: https://idp.example.com
+    audience: payments-api
+    algorithms: [RS256]
+    jwks-url: https://idp.example.com/.well-known/jwks.json
+    scope-claim: scopes
+    roles-claim: ""            # optional if scopes is always present
+    required-claims: [exp, sub]
+    loggable-claims: [sub]                     # only these claim values may be logged
+    sensitive-claims: [email, name]            # never logged, even if allow-listed
+```
+
+Controller route guard:
+
+```rust
+#[controller("/api/payments")]
+impl PaymentController {
+    #[get("")]
+    #[pre_authorize("hasAuthority('payment.read')")]
+    async fn list(principal: Principal) -> Result<Json<Vec<String>>, AppError> {
+        Ok(Json(vec![principal.subject().to_owned()]))
+    }
+}
+```
+
+#### 2. End-to-end validation test (`#[tokio::test]`)
+
+```rust
+use std::sync::Arc;
+use axum::{middleware, routing::get, Json, Router};
+use jsonwebtoken::{encode, get_current_timestamp, Algorithm, EncodingKey, Header};
+use rust_boot_core::SecretString;
+use rust_boot_security::{
+    middleware::require_authenticated, pre_authorize, AuthError, Authenticator,
+    JwtAuthenticator, JwtConfig, Principal,
+};
+use serde_json::json;
+
+#[tokio::test]
+async fn validates_array_scopes_required_exp_and_verified_claims() {
+    let secret = "test-secret-at-least-32-bytes-long!!";
+    let cfg = JwtConfig {
+        secret: Some(SecretString::from(secret.to_owned())),
+        algorithms: vec!["HS256".to_owned()],
+        issuer: Some("https://idp.example.com".to_owned()),
+        audience: Some("payments-api".to_owned()),
+        scope_claim: Some("scopes".to_owned()),
+        roles_claim: String::new(),
+        required_claims: vec!["exp".to_owned(), "sub".to_owned()],
+        leeway_secs: 0,
+        ..JwtConfig::default()
+    };
+    let auth = Arc::new(JwtAuthenticator::new(cfg).unwrap());
+    let key = EncodingKey::from_secret(secret.as_bytes());
+
+    // 1. Valid token with `exp`, `sub`, `iss`, `aud`, `scopes`, and custom claims (`admin`, `name`)
+    let valid_token = encode(
+        &Header::new(Algorithm::HS256),
+        &json!({
+            "sub": "1234567890",
+            "name": "John Doe",
+            "admin": true,
+            "iss": "https://idp.example.com",
+            "aud": "payments-api",
+            "exp": get_current_timestamp() + 300,
+            "scopes": ["payment.read", "payment.submit"]
+        }),
+        &key,
+    ).unwrap();
+
+    let principal = auth.authenticate_token(&valid_token).await.unwrap();
+    let claims = principal.claims().expect("JWT principal carries claims");
+    assert!(principal.has_authority("payment.read"));
+    assert_eq!(claims.get("sub").and_then(|v| v.as_str()), Some("1234567890"));
+    assert_eq!(claims.get("admin").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(claims.get("name").and_then(|v| v.as_str()), Some("John Doe"));
+
+    // Check `#[pre_authorize("hasAuthority('payment.read')")]` requirement:
+    assert!(pre_authorize::Requirement::AnyAuthority(&["payment.read"]).check(&principal).is_ok());
+    assert!(pre_authorize::Requirement::AnyAuthority(&["payment.approve"]).check(&principal).is_err());
+
+    // 2. Token missing `exp` is rejected (401 MissingClaim("exp"))
+    let no_exp_token = encode(
+        &Header::new(Algorithm::HS256),
+        &json!({
+            "sub": "1234567890",
+            "iss": "https://idp.example.com",
+            "aud": "payments-api",
+            "scopes": ["payment.read"]
+        }),
+        &key,
+    ).unwrap();
+    assert!(matches!(
+        auth.authenticate_token(&no_exp_token).await,
+        Err(AuthError::MissingClaim(ref c)) if c == "exp"
+    ));
+}
+```
+
+### TODO (implementation follow-ups)
+
+- [ ] **`rust-boot-security/src/principal.rs`**: add `Claims` (wrapping
+  `serde_json::Map<String, Value>` + a redaction set), add
+  `claims: Option<Claims>` to `Principal`, drop the `Eq`/`Hash` derives, and
+  implement `Debug` manually with value redaction. Add `Claims::get` /
+  iteration and a `Principal::claims()` accessor.
+- [ ] **`rust-boot-security/src/jwt.rs`**: populate `claims: Some(...)` from
+  `claims.extra`, mirror `sub` back into the map, and thread `loggable-claims`
+  / `sensitive-claims` from `JwtConfig` into the redaction set.
+  `authenticate_token` keeps returning `Result<Principal, AuthError>`.
+- [ ] **`rust-boot-security/Cargo.toml`**: move `serde_json` (and `serde`) from
+  optional to mandatory, and update the `jwt` feature accordingly.
+- [ ] **`examples/sample-rust-boot/src/auth.rs`**: in `KeycloakAuthenticator`,
+  drop `decode_claims`; read `realm_access.roles` from the verifier's
+  `principal.claims()`, and copy the verifier's claims into the rebuilt
+  principal (`Principal::new(...).with_claims(...)` or equivalent).
+- [ ] **`examples/sample-rust-boot/src/controllers.rs`**: `MeController::me`
+  reads `exp`/`name`/`email`/`preferred_username` from `principal.claims()`
+  instead of `decode_claims`, so the direct `base64` dependency in the example
+  can be removed.
+- [ ] **Tests (`rust-boot-security` & `examples/sample-rust-boot`)**:
+  - Update `Principal::new` call sites (add the claims argument) in
+    `principal.rs`, `extractors.rs`, `context.rs`, `jwt.rs`,
+    `pre_authorize.rs`, and `tests/*`; `rs256_jwks.rs` now reads claims via
+    `principal.claims()`.
+  - Add integration tests covering:
+    1. Array-valued `scopes` with `scope-claim: scopes` and
+       `#[pre_authorize("hasAuthority('payment.read')")]` (`200` when present,
+       `403` when missing).
+    2. Custom claim extraction (`admin`, `name`, `realm_access.roles`) and
+       `sub` mirroring from `principal.claims()`.
+    3. Claim-log redaction: `sensitive-claims`/`loggable-claims` mask `Debug`
+       output; default redacts all values.
+    4. Rejection (`401`) when `exp` is missing under default `required-claims`,
+       expired, or tampered.
+- [ ] **(Optional future enhancement)**:
+  - `exclude-claims` to drop sensitive claims from the map entirely (data
+    minimization — the handler never sees them).
+  - JSON Pointer syntax (e.g. `roles-claim: "/realm_access/roles"`) in
+    `JwtConfig` so nested IdP role claims work via configuration alone.
