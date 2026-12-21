@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0](https://github.com/rust-boot/rust-boot-framework/compare/rust-boot-framework-v0.2.0...rust-boot-framework-v0.3.0) - 2026-12-21
+
+### Other
+
+- add verified claims support and configurable claim logging to Principal and ADR-0020
+
 ## [0.2.0](https://github.com/rust-boot/rust-boot-framework/compare/rust-boot-framework-v0.1.0...rust-boot-framework-v0.2.0) - 2026-12-19
 
 ### Other

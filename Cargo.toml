@@ -28,7 +28,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 # MSRV is *derived*, not aspirational: `sqlx 0.9.1` (used by `sea-orm 2` and the
@@ -114,17 +114,17 @@ testcontainers = "0.23"
 # `version` is required for `cargo publish`: a path-only dependency cannot be
 # resolved from crates.io by consumers. Keep it in lockstep with
 # `[workspace.package].version`.
-rust-boot-framework = { path = "rust-boot-framework", version = "0.2.0" }
-rust-boot-core = { path = "rust-boot-core", version = "0.2.0" }
-rust-boot-macros = { path = "rust-boot-macros", version = "0.2.0" }
-rust-boot-autoconfigure = { path = "rust-boot-autoconfigure", version = "0.2.0" }
-rust-boot-web = { path = "rust-boot-web", version = "0.2.0" }
-rust-boot-http-client = { path = "rust-boot-http-client", version = "0.2.0" }
-rust-boot-security = { path = "rust-boot-security", version = "0.2.0" }
-rust-boot-observability = { path = "rust-boot-observability", version = "0.2.0" }
-rust-boot-data = { path = "rust-boot-data", version = "0.2.0" }
-rust-boot-data-seaorm = { path = "rust-boot-data-seaorm", version = "0.2.0" }
-rust-boot-data-sqlx = { path = "rust-boot-data-sqlx", version = "0.2.0" }
-rust-boot-actuator = { path = "rust-boot-actuator", version = "0.2.0" }
-rust-boot-messaging = { path = "rust-boot-messaging", version = "0.2.0" }
-rust-boot-test = { path = "rust-boot-test", version = "0.2.0" }
+rust-boot-framework = { path = "rust-boot-framework", version = "0.3.0" }
+rust-boot-core = { path = "rust-boot-core", version = "0.3.0" }
+rust-boot-macros = { path = "rust-boot-macros", version = "0.3.0" }
+rust-boot-autoconfigure = { path = "rust-boot-autoconfigure", version = "0.3.0" }
+rust-boot-web = { path = "rust-boot-web", version = "0.3.0" }
+rust-boot-http-client = { path = "rust-boot-http-client", version = "0.3.0" }
+rust-boot-security = { path = "rust-boot-security", version = "0.3.0" }
+rust-boot-observability = { path = "rust-boot-observability", version = "0.3.0" }
+rust-boot-data = { path = "rust-boot-data", version = "0.3.0" }
+rust-boot-data-seaorm = { path = "rust-boot-data-seaorm", version = "0.3.0" }
+rust-boot-data-sqlx = { path = "rust-boot-data-sqlx", version = "0.3.0" }
+rust-boot-actuator = { path = "rust-boot-actuator", version = "0.3.0" }
+rust-boot-messaging = { path = "rust-boot-messaging", version = "0.3.0" }
+rust-boot-test = { path = "rust-boot-test", version = "0.3.0" }
