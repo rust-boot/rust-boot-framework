@@ -8,7 +8,7 @@ implementation note lives *in the ADR itself* and is listed in
 [Divergence log](#divergence-log-amendments--implementation-notes) — an ADR that
 silently drifts from the code is worse than no ADR.
 
-- **22 ADRs**, all accepted, dated 2026-11-21 → 2026-12-22.
+- **24 ADRs**, all accepted, dated 2026-11-21 → 2026-12-22.
 - 5 carry amendments/notes that changed the decision's *shape* (0008, 0016, 0017, 0013, 0020).
 - 2 are accepted-but-unbuilt (0018: the flag exists, the macro is deferred to 6b;
   0021: the pattern log format is specified, the formatter is not written).
@@ -55,6 +55,8 @@ silently drifts from the code is worse than no ADR.
 | [0013](0013-secretstring-secrecy-crate.md) | `SecretString` via the `secrecy` crate | No hand-rolled secret wrapper. **Note 2026-11-26: two factual corrections** — `SecretString` *is* `Clone`; the real leak guard is `!Serialize` | `SecurityContext`, `SerializableSecret`, `/actuator/env` redaction |
 | [0020](0020-authentication-principal-jwt.md) | Authentication: `Principal` + `Authenticator` + `JwtAuthenticator` (feature `jwt`/`jwt-jwks`) | **Amends N5:** authentication and per-handler role guards are in scope; pointcut method security stays out. Exactly one key source (`jwks-url` \| `public-key` \| `secret`), alg allow-list, `none` rejected, 401 ≠ 403 | `Principal`, `Role`, `Claims`, `Authenticator`, `RequireAnyRole`, `require_authenticated`, `JwtConfig` |
 | [0022](0022-session-cookie-auth-csrf.md) | Browser session authentication + CSRF (feature `session`) | Opaque 244-bit server-side session ids in an `HttpOnly` cookie, pluggable `SessionStore` via `register_dyn`, rotation on login, double-submit CSRF on unsafe methods, 401 ≠ 403, cookies never propagated | `SessionStore`, `InMemorySessionStore`, `SessionManager`, `SessionAuthenticator`, `CsrfGuard`, `require_csrf` |
+| [0023](0023-web-hardening-headers-cors.md) | Web hardening defaults: security headers + declarative CORS | Secure-by-default headers (`nosniff`, `DENY`, HSTS, `no-referrer`, CSP `default-src 'self'`); CORS same-origin unless `security.cors.allowed-origins`; config read from merged `Config` (not a linkme component); `harden_router` applied last | `SecurityHeadersLayer`, `SecurityHeadersConfig`, `CorsConfig`, `harden_router`, `WebError::InvalidConfig` |
+| [0024](0024-security-audit-events.md) | Structured security audit events | One target `rust_boot::security::audit`; fixed fields (`event`/`outcome`/`reason`/`subject`/`correlation_id`/`trace_id`); no credential material by construction; stable wire values | `audit::emit`, `AuditEvent`, `AuditOutcome`, `AuthError::code`, `SessionError::code` |
 
 ### Observability & logging
 
