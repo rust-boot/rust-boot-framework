@@ -149,8 +149,8 @@ let api = rust_boot_web::build_root_router(ctx.clone())?
 let actuator = rust_boot_actuator::router(ctx)
     .layer(from_fn_with_state(auth, protect_actuator)); // health/info public
 
-Router::new().merge(api).nest("/actuator", actuator)
-    .layer(cors_layer(&app_config))                   // outermost
+let app = Router::new().merge(api).nest("/actuator", actuator);
+rust_boot_web::harden_router(app, ctx.config())?      // outermost
 ```
 
 - `build_root_router` assembles every `CONTROLLERS` entry, validates each
@@ -161,7 +161,11 @@ Router::new().merge(api).nest("/actuator", actuator)
 - The actuator is mounted separately because it has a different policy:
   `/actuator/health*` and `/info` are public, everything else needs a token.
   `protect_actuator` mirrors `require_authenticated` for that subset.
-- CORS is applied last, so it wraps both routers.
+- CORS and security headers are declarative: `harden_router` reads
+  `security.cors.*` / `security.headers.*` and must be applied **last**, so it
+  wraps every layer (401s carry the headers, preflights are answered before
+  authentication) and the actuator. The old hand-written `CorsLayer` in
+  `lib.rs` is gone.
 
 ### 2.4 `seed(ctx)` and `started_context_with(...)`
 
@@ -186,7 +190,6 @@ pub struct AppConfig {
     pub database: DatabaseConfig,
     pub security: SecurityConfig,
     pub downstream: DownstreamConfig,
-    pub cors_allowed_origins: String,
 }
 ```
 
@@ -195,11 +198,10 @@ pub struct AppConfig {
   before regular components).
 - Nested structs are plain serde types with `#[serde(default)]`; only the
   outermost struct needs the macro.
-- The macro adds kebab-case serde aliases to underscore fields, so
-  `cors-allowed-origins` and `cors_allowed_origins` both bind.
 - Framework-owned sections are separate config components: `context`
   (`ContextConfig`, core), `data` (`DataConfig`), `observability`
-  (`ObservabilityConfig`). The sample only binds `app.*` itself.
+  (`ObservabilityConfig`), and the web hardening sections `security.headers` /
+  `security.cors` (`rust-boot-web`). The sample only binds `app.*` itself.
 
 `config_dir()` anchors relative files at `CARGO_MANIFEST_DIR` locally or
 `APP_CONFIG_DIR` in Docker; `resolve_path` uses it for certs. `database_url()`

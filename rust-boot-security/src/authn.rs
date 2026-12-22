@@ -80,6 +80,36 @@ pub enum AuthError {
     SessionStoreUnavailable,
 }
 
+impl AuthError {
+    /// Stable machine-readable code for logs, metrics, and
+    /// [`audit`](crate::audit) events.
+    ///
+    /// Part of the observability contract (rename = breaking change); never
+    /// contains token material.
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Missing => "missing",
+            Self::UnsupportedScheme => "unsupported-scheme",
+            Self::Malformed => "malformed",
+            Self::InvalidToken => "invalid-token",
+            Self::Expired => "expired",
+            Self::NotYetValid => "not-yet-valid",
+            Self::InvalidSignature => "invalid-signature",
+            Self::InvalidIssuer => "invalid-issuer",
+            Self::InvalidAudience => "invalid-audience",
+            Self::UnsupportedAlgorithm => "unsupported-algorithm",
+            Self::MissingClaim(_) => "missing-claim",
+            Self::InvalidClaims => "invalid-claims",
+            Self::MissingRoles => "missing-roles",
+            Self::MissingKeyId => "missing-key-id",
+            Self::UnknownKeyId => "unknown-key-id",
+            Self::JwksUnavailable => "jwks-unavailable",
+            Self::SessionStoreUnavailable => "session-store-unavailable",
+        }
+    }
+}
+
 impl From<AuthError> for AppError {
     /// Authentication failures are 401; the RFC 7807 body carries no detail
     /// beyond the generic "unauthorized" title (ADR-0013, ADR-0020 §3).

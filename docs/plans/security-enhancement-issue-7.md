@@ -3,7 +3,8 @@
 > Source: <https://github.com/rust-boot/rust-boot-framework/issues/7>
 > Branch: `feature/7-security-enhancement`
 > Status: **in progress** — session cookie authentication + CSRF shipped (ADR-0022);
-> Phase 1/3/4 items and OIDC remain backlog.
+> Phase 1 code (security headers, declarative CORS, audit events) shipped, its ADRs
+> still open; Phase 3/4 items and OIDC remain backlog.
 
 ## What is already in the tree
 
@@ -32,9 +33,9 @@ minimum set, not an invitation to rewrite unrelated documents.
 | Item | Code | Docs to change | Notes |
 |---|---|---|---|
 | JWKS unknown-`kid` refresh (rate-limited, single-flight) | **done** in `JwtAuthenticator` | none (already ADR-0020 §3, LLD-09 §4.3) | Covered by `tests/jwks_http.rs` (unknown `kid` → 401, no extra fetch inside the rate limit). |
-| `SecurityHeadersLayer` auto-config | **backlog** | new ADR (web hardening), HLD-03 §2, LLD-03 §3, LLD-02 §1/§2 | Bind `security.headers.*`; defaults: `X-Content-Type-Options`, `X-Frame-Options`, HSTS, `Referrer-Policy`, CSP. |
-| Declarative CORS policy | **partial** (manual `CorsLayer` in samples; default undecided) | ADR (can share the web-hardening one), HLD-03 §2, LLD-03 §3/§7, LLD-06 | Bind `security.cors.*`; resolves LLD-03 §7's open question. |
-| Structured security audit events | **backlog** | ADR (optional), LLD-08 (event contract + redaction), LLD-09 | `target: "rust_boot::security::audit"` for auth failure, 403, session lifecycle, token rejection; keep correlation/trace ids; never log credentials. |
+| `SecurityHeadersLayer` auto-config | **done** (`rust-boot-web::SecurityHeadersLayer`, bound from `security.headers.*`, applied by `rust_boot_web::harden_router`) | ADR still open, HLD-03 §2, LLD-03 §3, LLD-02 §1/§2 | Defaults: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, HSTS 1y, `Referrer-Policy: no-referrer`, CSP `default-src 'self'`; `enabled` switch; invalid header values fail startup. |
+| Declarative CORS policy | **done** (`rust-boot-web::CorsConfig`, bound from `security.cors.*`, applied by `rust_boot_web::harden_router`) | ADR still open, HLD-03 §2, LLD-03 §3/§7, LLD-06 | LLD-03 §7 resolved secure-by-default: no origins configured ⇒ no `CorsLayer` (same-origin). `*` + `allow-credentials` is a startup error. Apply hardening last so it wraps auth layers and the actuator. |
+| Structured security audit events | **done** (`rust-boot-security::audit`) | ADR (optional) still open, LLD-08 (event contract + redaction), LLD-09 | `target: "rust_boot::security::audit"` for auth failure, 403 (`#[pre_authorize]`, `RequireAnyRole`), CSRF rejection, session create/rotate/destroy; correlation/trace ids from `RequestContext`; credentials never logged. |
 
 ### Phase 2 — session and OIDC
 

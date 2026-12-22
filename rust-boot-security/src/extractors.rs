@@ -170,13 +170,14 @@ where
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
-        let principal = parts
-            .extensions
-            .get::<Principal>()
-            .ok_or(AppError::Unauthorized)?;
+        let Some(principal) = parts.extensions.get::<Principal>() else {
+            crate::audit::authentication_failed(&crate::AuthError::Missing);
+            return Err(AppError::Unauthorized);
+        };
         if R::ROLES.iter().any(|role| principal.has_role(role)) {
             Ok(RequireAnyRole(std::marker::PhantomData))
         } else {
+            crate::audit::authorization_denied("role", Some(principal.subject()));
             Err(AppError::Forbidden)
         }
     }

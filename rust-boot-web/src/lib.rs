@@ -19,15 +19,20 @@
 
 mod carrier;
 mod context_layer;
+mod cors;
 mod error;
 mod extract;
+mod hardening;
 mod problem;
 mod router;
+mod security_headers;
 mod state;
 
 pub use context_layer::{ContextLayer, ContextService};
+pub use cors::{CorsConfig, CONFIG_PREFIX as CORS_CONFIG_PREFIX};
 pub use error::{not_found_fallback, AppError, FieldError, ProblemDetail, WebError, PROBLEM_JSON};
 pub use extract::{Inject, Validated};
+pub use hardening::harden_router;
 pub use problem::{
     ProblemLayer, ProblemService, INTERNAL_KIND, MAX_NORMALIZE_BYTES, REJECTED_KIND,
 };
@@ -35,6 +40,10 @@ pub use router::{
     assemble_router, assemble_router_selecting, build_root_router, build_root_router_selecting,
     controller_names, selected_controllers, sorted_controllers, validate_controllers,
     ControllerDescriptor, Injection, RouterBuildFn, CONTROLLERS,
+};
+pub use security_headers::{
+    FrameOptions, HstsConfig, SecurityHeadersConfig, SecurityHeadersLayer, SecurityHeadersService,
+    CONFIG_PREFIX as SECURITY_HEADERS_CONFIG_PREFIX, DEFAULT_CSP, DEFAULT_HSTS_MAX_AGE_SECS,
 };
 pub use state::AppState;
 

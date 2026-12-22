@@ -245,18 +245,21 @@ pub async fn require_csrf(
         // Cookie auth in play without a token is a bug (or an attack): reject.
         // With no session either, this is a stateless request: nothing to protect.
         return if guard.session_present(req.headers()) {
+            crate::audit::csrf_rejected("missing-token");
             Err(AppError::Forbidden)
         } else {
             Ok(next.run(req).await)
         };
     };
 
-    let header = guard
-        .header_token(req.headers())
-        .ok_or(AppError::Forbidden)?;
+    let Some(header) = guard.header_token(req.headers()) else {
+        crate::audit::csrf_rejected("missing-header");
+        return Err(AppError::Forbidden);
+    };
     if constant_time_eq(cookie.as_bytes(), header.as_bytes()) {
         Ok(next.run(req).await)
     } else {
+        crate::audit::csrf_rejected("token-mismatch");
         Err(AppError::Forbidden)
     }
 }

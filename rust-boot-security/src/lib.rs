@@ -67,6 +67,7 @@
 //! `TokenExchanger` receives the full header value as `incoming` (so raw
 //! forwarding re-emits it byte-identical).
 
+pub mod audit;
 mod authn;
 mod bearer;
 mod context;
@@ -82,6 +83,7 @@ pub mod session;
 #[cfg(feature = "jwt")]
 pub mod jwt;
 
+pub use audit::{AuditEvent, AuditOutcome, AUDIT_TARGET};
 pub use authn::{AuthError, Authenticator};
 pub use bearer::Bearer;
 pub use context::{current_principal, require_principal, with_principal};

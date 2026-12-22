@@ -16,6 +16,7 @@ secrecy = { workspace = true }
 thiserror = { workspace = true }
 async-trait = { workspace = true }
 tokio = { workspace = true }
+tracing = { workspace = true }
 
 # JWT verification (feature `jwt`) — optional so the default build stays
 # extraction-only (ADR-0020).
@@ -40,6 +41,8 @@ rust-boot-web = { workspace = true }
 [dev-dependencies]
 tokio = { workspace = true }
 serde_json = { workspace = true }
+# Capturing subscriber for the audit-event contract tests.
+tracing-subscriber = { workspace = true }
 # `ServiceExt::oneshot` for the `#[pre_authorize]` router tests (no socket).
 tower = { workspace = true }
 # CSRF middleware tests build a tiny router in-process.

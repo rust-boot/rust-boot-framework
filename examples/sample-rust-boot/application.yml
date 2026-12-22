@@ -17,7 +17,6 @@ app:
     # Signing keys are fetched here; in Docker this is the service-network URL
     # while the issuer above stays localhost.
     jwk_set_uri: "http://localhost:8081/realms/acme/protocol/openid-connect/certs"
-  cors_allowed_origins: "http://localhost:3000,http://localhost:5173"
   downstream:
     jwt:
       base_url: "http://localhost:8082"
@@ -52,6 +51,23 @@ context:
         - "downstream-mtls"
         - "localhost"
         - "127.0.0.1"
+
+security:
+  # Browser CORS for the API router. `harden_router` reads this section and
+  # installs the tower-http CorsLayer declaratively (no hand-written layer in
+  # lib.rs). With no origins listed the browser stays same-origin.
+  cors:
+    allowed-origins:
+      - "http://localhost:3000"
+      - "http://localhost:5173"
+    # The SPA sends cookies/authorization cross-origin.
+    allow-credentials: true
+    allowed-headers:
+      - "authorization"
+      - "content-type"
+      - "accept"
+      - "origin"
+      - "user-agent"
 
 data:
   # Run the items migration at startup (DbBootstrap lifecycle hook).

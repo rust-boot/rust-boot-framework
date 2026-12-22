@@ -19,27 +19,13 @@ pub fn config_dir() -> PathBuf {
 }
 
 #[config(prefix = "app")]
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, Default, serde::Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
     pub server: ServerConfig,
     pub database: DatabaseConfig,
     pub security: SecurityConfig,
     pub downstream: DownstreamConfig,
-    /// Comma-separated browser origins allowed to call the API directly.
-    pub cors_allowed_origins: String,
-}
-
-impl Default for AppConfig {
-    fn default() -> Self {
-        Self {
-            server: ServerConfig::default(),
-            database: DatabaseConfig::default(),
-            security: SecurityConfig::default(),
-            downstream: DownstreamConfig::default(),
-            cors_allowed_origins: "http://localhost:3000,http://localhost:5173".into(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]

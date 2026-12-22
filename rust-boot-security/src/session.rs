@@ -28,6 +28,7 @@ use http::HeaderMap;
 use rust_boot_core::Config;
 use thiserror::Error;
 
+use crate::audit::AuditEvent;
 use crate::authn::{AuthError, Authenticator};
 use crate::principal::Principal;
 
@@ -144,6 +145,19 @@ pub enum SessionError {
     /// A store-specific failure. Never include credential material.
     #[error("session store backend error: {0}")]
     Backend(String),
+}
+
+impl SessionError {
+    /// Stable machine-readable code for logs and
+    /// [`audit`](crate::audit) events (never includes backend messages).
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::StoreUnavailable => "store-unavailable",
+            Self::InvalidConfig(_) => "invalid-config",
+            Self::Backend(_) => "backend-error",
+        }
+    }
 }
 
 /// Persistence seam for browser sessions (ADR-0022).
@@ -482,6 +496,25 @@ impl SessionManager {
 
     /// Create a new session for `principal` and return its id.
     pub async fn create(&self, principal: Principal) -> Result<String, SessionError> {
+        let subject = principal.subject().to_owned();
+        match self.issue(principal).await {
+            Ok(id) => {
+                crate::audit::session_created(&subject);
+                Ok(id)
+            }
+            Err(error) => {
+                crate::audit::session_store_failed(
+                    AuditEvent::SessionCreated,
+                    error.code(),
+                    Some(&subject),
+                );
+                Err(error)
+            }
+        }
+    }
+
+    /// Insert a fresh id for `principal` (shared by create/rotate).
+    async fn issue(&self, principal: Principal) -> Result<String, SessionError> {
         let id = new_token();
         let session = Session::new(id.clone(), principal, SystemTime::now(), self.ttl);
         self.store.save(session).await?;
@@ -496,14 +529,48 @@ impl SessionManager {
         principal: Principal,
     ) -> Result<String, SessionError> {
         if let Some(old_id) = old_id {
-            self.store.delete(old_id).await?;
+            if let Err(error) = self.store.delete(old_id).await {
+                crate::audit::session_store_failed(
+                    AuditEvent::SessionRotated,
+                    error.code(),
+                    Some(principal.subject()),
+                );
+                return Err(error);
+            }
         }
-        self.create(principal).await
+        let subject = principal.subject().to_owned();
+        match self.issue(principal).await {
+            Ok(id) => {
+                crate::audit::session_rotated(&subject);
+                Ok(id)
+            }
+            Err(error) => {
+                crate::audit::session_store_failed(
+                    AuditEvent::SessionRotated,
+                    error.code(),
+                    Some(&subject),
+                );
+                Err(error)
+            }
+        }
     }
 
     /// Delete a session (logout).
     pub async fn destroy(&self, id: &str) -> Result<(), SessionError> {
-        self.store.delete(id).await
+        match self.store.delete(id).await {
+            Ok(()) => {
+                crate::audit::session_destroyed();
+                Ok(())
+            }
+            Err(error) => {
+                crate::audit::session_store_failed(
+                    AuditEvent::SessionDestroyed,
+                    error.code(),
+                    None,
+                );
+                Err(error)
+            }
+        }
     }
 
     /// `Set-Cookie` value establishing the session.
