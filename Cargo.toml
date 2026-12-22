@@ -25,6 +25,7 @@ members = [
     "examples/hello-world",
     "examples/web-demo",
     "examples/sample-rust-boot",
+    "examples/session-demo",
 ]
 
 [workspace.package]
@@ -91,8 +92,10 @@ opentelemetry-otlp = { version = "0.33", default-features = false, features = ["
 metrics = "0.24"
 metrics-exporter-prometheus = { version = "0.18", default-features = false }
 
-# ---- security (ADR-0013: secrecy; ADR-0020: JWT/JWKS) ----
+# ---- security (ADR-0013: secrecy; ADR-0020: JWT/JWKS; ADR-0022: sessions) ----
 secrecy = { version = "0.10", features = ["serde"] }
+# Constant-time comparison for CSRF tokens (ADR-0022).
+subtle = "2"
 # JWT verification is opt-in (`rust-boot-security` feature `jwt`). `rust_crypto`
 # is the pure-Rust provider (no aws-lc/CMake in the build); 12.x's MSRV is 1.88,
 # below the workspace's 1.94.

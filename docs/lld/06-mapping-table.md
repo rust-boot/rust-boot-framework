@@ -72,8 +72,11 @@
 | CORS (`@CrossOrigin`) | `tower-http::cors::CorsLayer` | full | HLD-03 §2 |
 | Multipart | `axum::extract::Multipart` | partial | ADR-0005 |
 | Static content / resource handling | `tower-http::services::ServeDir` | partial | ADR-0005 |
-| Security filter chain | `require_authenticated` middleware (`Authenticator` → `Principal` in request extensions) + `Principal`/`RequireAuth`/`CurrentUser` extractors (`rust-boot-security`) | full (different form) | HLD-03 §2.2, ADR-0020 |
+| Security filter chain | `require_authenticated` middleware (`Authenticator` → `Principal` in request extensions) + `Principal`/`RequireAuth`/`CurrentUser` extractors (`rust-boot-security`) | full (different form) | HLD-03 §2.2, ADR-0020, ADR-0022 |
 | Authentication (JWT/JWKS) | `JwtAuthenticator` (feature `jwt`; `jwks-url` under `jwt-jwks`): alg allow-list, `none` rejected, exactly one key source (`jwks-url` \| `public-key` \| `secret`), 401 on failure | full | ADR-0020, LLD-09 §4 |
+| Browser session login (`HttpSession` / Spring Session) | `SessionStore` + `SessionManager`/`SessionAuthenticator` (feature `session`): opaque `HttpOnly` cookie, rotation on login, server-side revocation; in-memory store shipped, persistent store behind the same trait | full (in-memory) | ADR-0022, LLD-09 §8 |
+| CSRF (`CsrfFilter` / `CookieCsrfTokenRepository`) | `CsrfGuard` + `require_csrf`: double-submit cookie vs `X-CSRF-Token` on unsafe methods, constant-time compare, stateless `Authorization`/`X-API-Key` bypass, 403 | full | ADR-0022, LLD-09 §8.3 |
+| OAuth2/OIDC login (`oauth2Login`) | — not shipped; `Authenticator` is the extension point | deferred | ADR-0020, LLD-09 §7 |
 | Method security `@PreAuthorize` (per handler / per method) | `#[pre_authorize("isAuthenticated()" \| "hasAnyRole(…)")]` on a `#[controller]` route (compile-time parsed, per-route `route_layer`) or on any function/method body (`require_principal()` + `Requirement::check`, ADR-0020 amendment), or the `RequireAnyRole<R: RoleSet>` extractor / `principal.has_any_role(&[…])`; an authenticated request lacking the role is 403 | partial (handlers + annotated methods) | ADR-0020, LLD-09 §3.1/§3.2, HLD-03 §2.2 |
 | Method security pointcuts | — no runtime proxies/pointcut matching; out of scope | out-of-scope | HLD-01 N5, N2 |
 

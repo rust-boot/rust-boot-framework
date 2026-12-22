@@ -27,9 +27,7 @@ pub mod model;
 pub mod service;
 
 use std::sync::Arc;
-use std::time::Duration;
 
-use axum::http::{header, HeaderValue, Method};
 use axum::Router;
 use chrono::{SecondsFormat, Utc};
 use rust_boot_core::{AppContext, Config, ContextBuilder};
@@ -37,7 +35,6 @@ use rust_boot_data::Migrator as DataMigrator;
 use rust_boot_data_seaorm::{SeaMigrator, SeaOrm};
 use sea_orm::ActiveValue::{NotSet, Set};
 use sea_orm::{DatabaseConnection, EntityTrait};
-use tower_http::cors::CorsLayer;
 
 use crate::auth::KeycloakAuthenticator;
 use crate::config::{config_dir, AppConfig};
@@ -156,8 +153,10 @@ fn database_url(raw: &str) -> String {
 }
 
 /// The router the sample serves: API controllers behind authentication, the
-/// actuator mounted separately (`health`/`info` public, the rest authenticated),
-/// and CORS for the browser.
+/// actuator mounted separately (`health`/`info` public, the rest authenticated).
+/// CORS and security headers come from `security.cors.*` / `security.headers.*`
+/// via [`rust_boot_web::harden_router`], applied last so they cover every
+/// layer.
 ///
 /// # Errors
 /// Propagates [`rust_boot_web::WebError`] from controller validation.
@@ -178,9 +177,10 @@ pub fn app_router(ctx: Arc<AppContext>) -> Result<Router<()>, rust_boot_web::Web
         axum::middleware::from_fn_with_state(authenticator, protect_actuator),
     );
     let app = Router::new().merge(api).nest("/actuator", actuator);
-
-    let app_config = ctx.get::<AppConfig>().expect("AppConfig is bound");
-    Ok(app.layer(cors_layer(&app_config)))
+    // Hardening last: it must wrap every layer, including the auth middleware
+    // (so 401s carry the headers and CORS preflights are answered before auth)
+    // and the actuator.
+    rust_boot_web::harden_router(app, ctx.config())
 }
 
 /// Spring exposes only `health` and `info` unauthenticated
@@ -206,37 +206,6 @@ async fn protect_actuator(
         return Ok(rust_boot_security::with_principal(principal, next.run(req)).await);
     }
     Ok(next.run(req).await)
-}
-
-fn cors_layer(config: &AppConfig) -> CorsLayer {
-    let origins: Vec<HeaderValue> = config
-        .cors_allowed_origins
-        .split(',')
-        .map(str::trim)
-        .filter(|origin| !origin.is_empty())
-        .filter_map(|origin| origin.parse().ok())
-        .collect();
-
-    CorsLayer::new()
-        .allow_origin(origins)
-        .allow_methods([
-            Method::GET,
-            Method::POST,
-            Method::PUT,
-            Method::PATCH,
-            Method::DELETE,
-            Method::OPTIONS,
-        ])
-        .allow_headers([
-            header::AUTHORIZATION,
-            header::CONTENT_TYPE,
-            header::ACCEPT,
-            header::ORIGIN,
-            header::USER_AGENT,
-        ])
-        .expose_headers([header::WWW_AUTHENTICATE])
-        .allow_credentials(true)
-        .max_age(Duration::from_secs(3600))
 }
 
 /// Seed the three demo rows on an empty database (Spring's `DataSeeder`).

@@ -46,6 +46,9 @@ security = ["dep:rust-boot-security"]
 # only `security-jwt`.
 security-jwt = ["security", "rust-boot-security/jwt"]
 security-jwt-jwks = ["security-jwt", "rust-boot-security/jwt-jwks"]
+# Browser session authentication + CSRF (ADR-0022): opaque HttpOnly cookie,
+# pluggable SessionStore, double-submit CSRF guard.
+security-session = ["security", "rust-boot-security/session"]
 observability = ["dep:rust-boot-observability"]
 data = ["dep:rust-boot-data", "rust-boot-autoconfigure/data"]
 # Deprecated compatibility aliases. Adapter crates are now selected explicitly.

@@ -3373,9 +3373,13 @@ dependencies = [
  "secrecy",
  "serde",
  "serde_json",
+ "subtle",
  "thiserror",
  "tokio",
  "tower",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]
@@ -3532,7 +3536,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
- "tower-http",
  "tracing",
  "validator",
 ]
@@ -3860,6 +3863,23 @@ checksum = "66cf8fedced2fcf12406bcb34223dffb92eaf34908ede12fed414c82b7f00b3e"
 dependencies = [
  "base16ct",
  "serde",
+]
+
+[[package]]
+name = "session-demo"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "rust-boot-core",
+ "rust-boot-framework",
+ "rust-boot-security",
+ "rust-boot-test",
+ "rust-boot-web",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tower",
 ]
 
 [[package]]

@@ -49,6 +49,16 @@ pub enum Requirement {
 }
 
 impl Requirement {
+    /// Stable short name for audit/diagnostic fields.
+    #[must_use]
+    pub fn kind(self) -> &'static str {
+        match self {
+            Self::Authenticated => "authenticated",
+            Self::AnyRole(_) => "role",
+            Self::AnyAuthority(_) => "authority",
+        }
+    }
+
     /// Check an authenticated principal against this requirement.
     ///
     /// Returns [`AppError::Forbidden`] (403) when the grant is absent. The
@@ -79,11 +89,17 @@ pub async fn authorize(
     req: Request,
     next: Next,
 ) -> Result<Response, AppError> {
-    let principal = req
-        .extensions()
-        .get::<Principal>()
-        .ok_or(AppError::Unauthorized)?;
-    rule.check(principal)?;
+    let principal = match req.extensions().get::<Principal>() {
+        Some(principal) => principal,
+        None => {
+            crate::audit::authentication_failed(&crate::AuthError::Missing);
+            return Err(AppError::Unauthorized);
+        }
+    };
+    if let Err(error) = rule.check(principal) {
+        crate::audit::authorization_denied(rule.kind(), Some(principal.subject()));
+        return Err(error);
+    }
     Ok(next.run(req).await)
 }
 

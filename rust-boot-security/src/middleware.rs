@@ -27,6 +27,9 @@ use rust_boot_web::AppError;
 
 use crate::Authenticator;
 
+#[cfg(feature = "session")]
+pub use crate::csrf::require_csrf;
+
 /// Authenticate the request, insert the [`Principal`](crate::Principal), and continue.
 ///
 /// `AuthError` converts to [`AppError::Unauthorized`] (401, RFC 7807). The
@@ -39,7 +42,15 @@ pub async fn require_authenticated(
     mut req: Request,
     next: Next,
 ) -> Result<Response, AppError> {
-    let principal = authenticator.authenticate(req.headers()).await?;
+    let principal = match authenticator.authenticate(req.headers()).await {
+        Ok(principal) => principal,
+        Err(error) => {
+            // Structured audit before the generic 401: the reason is the
+            // typed error's stable code, never credential material.
+            crate::audit::authentication_failed(&error);
+            return Err(error.into());
+        }
+    };
     req.extensions_mut().insert(principal.clone());
     // Also scope the principal request-locally for opt-in method guards and
     // services that read identity without a parameter. Not propagated

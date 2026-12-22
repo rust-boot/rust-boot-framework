@@ -74,6 +74,40 @@ pub enum AuthError {
     /// The JWKS endpoint could not be reached or returned an unusable document.
     #[error("JWKS unavailable")]
     JwksUnavailable,
+    /// The browser-session store could not be reached (ADR-0022). Fail closed:
+    /// an unreachable store means the credential cannot be verified.
+    #[error("session store unavailable")]
+    SessionStoreUnavailable,
+}
+
+impl AuthError {
+    /// Stable machine-readable code for logs, metrics, and
+    /// [`audit`](crate::audit) events.
+    ///
+    /// Part of the observability contract (rename = breaking change); never
+    /// contains token material.
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Missing => "missing",
+            Self::UnsupportedScheme => "unsupported-scheme",
+            Self::Malformed => "malformed",
+            Self::InvalidToken => "invalid-token",
+            Self::Expired => "expired",
+            Self::NotYetValid => "not-yet-valid",
+            Self::InvalidSignature => "invalid-signature",
+            Self::InvalidIssuer => "invalid-issuer",
+            Self::InvalidAudience => "invalid-audience",
+            Self::UnsupportedAlgorithm => "unsupported-algorithm",
+            Self::MissingClaim(_) => "missing-claim",
+            Self::InvalidClaims => "invalid-claims",
+            Self::MissingRoles => "missing-roles",
+            Self::MissingKeyId => "missing-key-id",
+            Self::UnknownKeyId => "unknown-key-id",
+            Self::JwksUnavailable => "jwks-unavailable",
+            Self::SessionStoreUnavailable => "session-store-unavailable",
+        }
+    }
 }
 
 impl From<AuthError> for AppError {

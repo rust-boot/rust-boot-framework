@@ -93,7 +93,7 @@ wrapping the router — the single cross-cutting mechanism.
 | Servlet `Filter` / `OncePerRequestFilter` | `tower::Layer` (e.g. `tower-http::trace`, request-id, CORS) |
 | `HandlerInterceptor` (pre/post handler) | a custom layer that runs before/after the service call |
 | `@ControllerAdvice` + `@ExceptionHandler` | an error-mapping layer + `IntoResponse` for the typed error |
-| Security filter chain | auth middleware (`require_authenticated`) + `Principal`/`CurrentUser`/`RequireAuth` extractors (ADR-0020) |
+| Security filter chain | auth middleware (`require_authenticated`) + `Principal`/`CurrentUser`/`RequireAuth` extractors (ADR-0020); browser sessions via `SessionAuthenticator` + CSRF middleware (ADR-0022) |
 | `@PreAuthorize("hasAnyRole(…)")` | `RequireAnyRole<R: RoleSet>` extractor (403) or `principal.has_any_role(&[…])` in a guard; pointcut interception stays out (HLD-01 N5) |
 | `@CrossOrigin` / CORS config | `tower-http::cors::CorsLayer` |
 | Micrometer / tracing filter | `tower-http::trace` + `tracing` span propagation |
@@ -101,7 +101,7 @@ wrapping the router — the single cross-cutting mechanism.
 Standard layer stack (ordered outer→inner):
 
 ```
-Request → [ trace/request-id ] → [ CORS ] → [ auth ] → [ error-mapping ] → Router → Response
+Request → [ trace/request-id ] → [ CORS ] → [ CSRF ] → [ auth ] → [ error-mapping ] → Router → Response
 ```
 
 ### 2.1 Error mapping → `ProblemDetail`
@@ -129,13 +129,18 @@ Authentication and authorization are two mechanisms with two distinct failure co
 
 | Concern | Mechanism | Failure |
 |---|---|---|
-| Credential → verified facts | `Authenticator` (ships `JwtAuthenticator` under `jwt`/`jwt-jwks`), run by `middleware::require_authenticated` | **401** (`AuthError` → `AppError::Unauthorized`) |
+| Credential → verified facts | `Authenticator` (ships `JwtAuthenticator` under `jwt`/`jwt-jwks` and `SessionAuthenticator` under `session`), run by `middleware::require_authenticated` | **401** (`AuthError` → `AppError::Unauthorized`) |
+| Browser session state | `SessionStore` (`load`/`save`/`delete`/`touch`; in-memory shipped, DB-backed behind the same trait) + `SessionManager` (login/logout cookie ownership) | 401 when no valid session |
+| CSRF for cookie auth | `middleware::require_csrf` (double-submit cookie vs `X-CSRF-Token`, constant-time) on unsafe methods | **403** (`AppError::Forbidden`) |
 | Per-handler role requirement | `RequireAnyRole<R: RoleSet>` extractor, or `principal.has_any_role(&[…])` in the handler/service | **403** (`AppError::Forbidden`) |
 | Group/URL-level requirement | `route_layer(require_authenticated)` over a router group | 401 before the handler runs |
 
 - The verified `Principal { subject, roles, authorities, claims }` is request-local: it is stored
   in request extensions, **not** in `SecurityContext`, because that context is propagated
   outbound (ADR-0006). Forwarding identity is a separate, explicit propagation policy.
+- Session cookies are opaque lookup keys (no identity, no PII) and are terminated at the
+  boundary: `BootHttpClient` never forwards inbound cookies (ADR-0006/0012, ADR-0022, LLD-07).
+  Login rotates the id (fixation), logout deletes the row.
 - Role/authority strings are normalized once at the authentication boundary (`Role::parse`
   strips `ROLE_`/`SCOPE_`), so predicates compare bare names.
 - JWT configuration lives at `security.jwt.*` and names exactly one key source
@@ -295,6 +300,7 @@ context** from the compile-time graph (the structural payoff of ADR-0003):
 | `@WebMvcTest` (web slice) | `TestApp::web_slice()` / `web_slice_to(&["OrderController"])` — prune to what the controllers inject **and** mount only those controllers; collaborators stubbed via `mockall` | **shipped** |
 | `@DataJpaTest` (persistence slice) | build only the data boundary + a test DB (in-memory sqlx) | deferred (6b) |
 | `@MockBean` | `TestApp::replace::<T>(Arc<T>)` / `replace_dyn::<dyn Tr + Send + Sync>(..)` | **shipped** |
+| Cookie/session client | `TestRequest::cookie(name, value)` (accumulates) + `.csrf(token)` for the double-submit header (ADR-0022) | **shipped** |
 | Testcontainers | the `testcontainers` crate for real Postgres/Redis in integration tests | not adopted (v1 tests use in-process sqlite) |
 
 - **Mechanism (as shipped):** every `#[component]`/`#[config]`/`#[controller]` is

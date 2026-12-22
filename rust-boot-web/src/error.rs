@@ -27,6 +27,16 @@ pub enum WebError {
         controller: &'static str,
         component: &'static str,
     },
+    /// A framework-owned config section bound, but a value cannot be turned
+    /// into a valid web setting (bad header value, unparseable CORS origin, …).
+    /// Startup fails instead of panicking at request time.
+    #[error("invalid `{section}` configuration: {message}")]
+    InvalidConfig {
+        /// The config section (e.g. `security.cors`).
+        section: &'static str,
+        /// What is wrong with the value.
+        message: String,
+    },
 }
 
 /// A per-field validation failure (populated by `Validated<T>`, step 4).

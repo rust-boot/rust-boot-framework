@@ -8,8 +8,9 @@
 > placement + the R5 no-datasource-default split), `05` (increment 10,
 > `/beans → /components`), `06` maintained as the mapping table, `07`
 > (increments 7 + 11), `08` (increments 8 + 12 messaging contract), `09` new
-> (authentication: `Principal`/`Authenticator`/JWT/JWKS, ADR-0020).
-> ADR range is now **0001..0021** (see the
+> (authentication: `Principal`/`Authenticator`/JWT/JWKS, ADR-0020; browser
+> sessions + CSRF, ADR-0022, §8).
+> ADR range is now **0001..0022** (see the
 > [ADR index](../decisions/README.md) and its divergence log).
 > Where an LLD sketch predates a revision — most notably the pre-TypeId
 > `FeatureSet` / name-keyed registry in `01` §1 — the reconciliation section is
@@ -31,7 +32,7 @@ one-line rationale) or **provisional** (among reasonable options).
 6. **`06-mapping-table.md`** — Spring concept → rust-boot equivalent, with status + ADR/HLD refs. *The Rosetta stone; consult for scope honesty.*
 7. **`07-rust-boot-http-client.md`** — `BootHttpClient`, propagation policy evaluation, `ContextCarrier` for `HeaderMap` resolution, token exchange vs. raw bearer.
 8. **`08-rust-boot-observability.md`** — tracing/OTel pipeline, span-field contract, correlation-source resolution, redaction rules, messaging carrier note.
-9. **`09-rust-boot-security.md`** — extraction vs. authentication vs. authorization, `Principal`/`Role`, `Authenticator`/`JwtAuthenticator` (JWT/JWKS), `require_authenticated` + `RequireAnyRole`, 401/403 split (ADR-0020).
+9. **`09-rust-boot-security.md`** — extraction vs. authentication vs. authorization, `Principal`/`Role`, `Authenticator`/`JwtAuthenticator` (JWT/JWKS), `require_authenticated` + `RequireAnyRole`, 401/403 split (ADR-0020); session cookies/`SessionStore` + CSRF (ADR-0022, §8).
 
 ## One-line summary of each doc
 
@@ -45,7 +46,7 @@ one-line rationale) or **provisional** (among reasonable options).
 | `06-mapping-table.md` | Spring → rust-boot equivalence table with status + refs. |
 | `07-rust-boot-http-client.md` | Outbound client: policy-driven propagation of correlation/auth/trace. |
 | `08-rust-boot-observability.md` | tracing/OTel span contract, correlation resolution, redaction, messaging carrier binding (§4). |
-| `09-rust-boot-security.md` | Authentication in `rust-boot-security`: `Principal`/`Role`, `Authenticator` + `JwtAuthenticator` (JWT/JWKS), role guards, 401/403 discipline. |
+| `09-rust-boot-security.md` | Authentication in `rust-boot-security`: `Principal`/`Role`, `Authenticator` + `JwtAuthenticator` (JWT/JWKS), session cookies/CSRF, role guards, 401/403 discipline. |
 
 ## Cross-doc type index (canonical definitions)
 
@@ -64,5 +65,6 @@ one-line rationale) or **provisional** (among reasonable options).
 | `ObservabilityConfig`, `init`, `install_recorder`, `request_span`, `current_trace_ids`, `prometheus_scrape`, redaction helpers | `08` |
 | `SecurityContext` (core-owned), `Bearer`, `RequireAuth`, `CurrentUser` | core + `rust-boot-security`; extraction scope in `06`/HLD-01 N5 |
 | `Principal`, `Role`, `RoleError`, `Authenticator`, `AuthError`, `RequireAnyRole`, `RoleSet`, `require_authenticated`, `JwtConfig`, `JwtAuthenticator`, `JwksSource`, `HttpJwksSource` | `09` (ADR-0020) |
+| `Session`, `SessionStore`, `InMemorySessionStore`, `SessionError`, `SessionConfig`, `SessionCookieConfig`, `SessionManager`, `SessionAuthenticator`, `CsrfConfig`, `CsrfGuard`, `CsrfInitError`, `SameSite`, `require_csrf` | `09` §8 (ADR-0022) |
 | `MessageHeaders`, `MessageEnvelope`, `MessageHandler`, `MessageError`, `LoopbackBus`, `publish_headers`, `consume_context` | `08` §4 (note) + increment-12 code |
 | `TestApp`, `TestServer`, `TestRequest`, `TestResponse`, `test_config`, `isolated_config`, `HarnessError` | increment-12 harness (specified in HLD-03 §6.1; no dedicated LLD) |

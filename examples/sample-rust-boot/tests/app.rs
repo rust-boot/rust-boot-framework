@@ -249,3 +249,38 @@ async fn actuator_non_probe_endpoints_require_a_token() {
         .await;
     assert_eq!(resp.status_code(), 200);
 }
+
+// ---- declarative CORS (security.cors.*) -----------------------------------
+
+#[tokio::test]
+async fn cors_preflight_uses_the_configured_policy() {
+    let server = app().await;
+    let resp = server
+        .request(axum::http::Method::OPTIONS, "/api/items")
+        .header("origin", "http://localhost:5173")
+        .header("access-control-request-method", "POST")
+        .send()
+        .await;
+    assert_eq!(resp.status_code(), 200);
+    assert_eq!(
+        resp.header("access-control-allow-origin"),
+        Some("http://localhost:5173")
+    );
+    assert_eq!(
+        resp.header("access-control-allow-credentials"),
+        Some("true")
+    );
+}
+
+#[tokio::test]
+async fn cors_does_not_allow_unknown_origins() {
+    let server = app().await;
+    let resp = server
+        .get("/api/items")
+        .header("origin", "https://evil.example.com")
+        .bearer(&token(&["acme-user"], "demo"))
+        .send()
+        .await;
+    assert_eq!(resp.status_code(), 200);
+    assert!(resp.header("access-control-allow-origin").is_none());
+}
