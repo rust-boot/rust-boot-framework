@@ -1,6 +1,6 @@
 # rust-boot — Progress & Plan
 
-> **Last updated:** 2026-12-21
+> **Last updated:** 2026-12-22
 > **Repo:** `/Users/saurabhsuman/Documents/Idea/code/rust-boot`
 > **State:** Increments 1–12 green and committed. 6a: data boundary +
 > `TxState` guard + SeaORM/sqlx; 7: `BootHttpClient`; 8: observability
@@ -51,8 +51,15 @@
 > and claim logging is redacted by default with `loggable-claims`/`sensitive-claims`.
 > `KeycloakAuthenticator` and `/api/me` read verified claims instead of re-decoding
 > the token; `serde_json` is now a mandatory dependency of `rust-boot-security`.
-> `cargo test --workspace` passes (262 tests) and `./ci.sh --live` is green;
+> `cargo test --workspace` passes (262 tests at the time; 385 as of 2026-12-22)
+> and `./ci.sh --live` is green;
 > `hello-world` and `web-demo` both run end-to-end.
+> **Security enhancement, issue #7 (2026-12-22):** browser sessions + CSRF
+> shipped (ADR-0022, feature `security-session`), followed by web hardening
+> (security headers + declarative CORS, ADR-0023) and structured security
+> audit events (ADR-0024). Phase 1 of the issue is complete; the phased
+> ledger and the logical ADR map for Phase 2+ live in
+> `docs/plans/security-enhancement-issue-7.md`.
 
 This document is the working plan. It records what exists, what is half-finished, and the
 ordered path forward. Design sources of truth remain `docs/hld/`, `docs/lld/`, and
@@ -88,10 +95,11 @@ metadata, rustdoc, and MSRV) + commit.
 
 ## 2. Repository snapshot
 
-- Cargo workspace with **17 members** (15 crates + 2 examples), centralized
+- Cargo workspace with **19 members** (15 crates + 4 examples: `hello-world`,
+  `web-demo`, `sample-rust-boot`, `session-demo`), centralized
   `[workspace.dependencies]` in the root `Cargo.toml`.
-- Docs complete: 4 analysis docs, 4 HLD docs, **19 ADRs** (indexed, with a
-  divergence log, in `docs/decisions/README.md`), 8 LLD docs + index (all eight
+- Docs complete: 4 analysis docs, 4 HLD docs, **24 ADRs** (indexed, with a
+  divergence log, in `docs/decisions/README.md`), 9 LLD docs + index (all nine
   reconciled against shipped code), per-increment plans in `docs/plans/`.
 - **Build/release infrastructure** (increment 13): `ci.sh` — the single definition
   of green (12 gates: fmt, clippy `-D warnings`, tests, 19-combination feature
@@ -108,8 +116,9 @@ metadata, rustdoc, and MSRV) + commit.
   `rust-boot-http-client`, `rust-boot-observability`, `rust-boot-security`,
   `rust-boot-actuator`, `rust-boot-messaging` (contract + dummy transport),
   `rust-boot-test` (slice/mock harness), the `rust-boot-framework` umbrella, and
-  `examples/{hello-world,web-demo}`. **`rust-boot-data-diesel` is the only
-  remaining stub** (deferred indefinitely per ADR-0017's sequencing note).
+  `examples/{hello-world,web-demo,sample-rust-boot,session-demo}`.
+  **`rust-boot-data-diesel` is the only remaining stub** (deferred indefinitely
+  per ADR-0017's sequencing note).
 
 ### Commit history
 
@@ -801,6 +810,74 @@ guards** ship; pointcut-style method security remains out of scope.
 
 ---
 
+### Increment 15 — Browser sessions + CSRF (2026-12-22, ADR-0022) ✅
+
+- [x] `rust-boot-security` feature `session`: opaque 244-bit `HttpOnly` session
+      id (the cookie carries no identity), `Session`/`SessionStore` seam
+      (`register_dyn`), `InMemorySessionStore` for dev/tests, `SessionManager`
+      (create/rotate/destroy + cookie rendering), `SessionAuthenticator`
+      (produces the same `Principal` as JWT), `SessionConfig`.
+- [x] `CsrfGuard` double-submit middleware (`require_csrf`) on unsafe methods
+      when cookie auth is in play; stateless clients bypass by header; a
+      rejection is 403, never 401. Constant-time compare (`subtle`).
+- [x] Umbrella feature `security-session`; `examples/session-demo`;
+      `TestRequest::cookie`/`.csrf` harness helpers; no cookie is ever
+      propagated outbound (ADR-0006/0012 restated).
+- [x] Persistent `SessionStore` remains backlog: the trait is the seam, and
+      app-provided implementations (or later adapter crates) supply SQL/Redis.
+
+### Increment 16 — Web hardening: security headers + declarative CORS (2026-12-22, ADR-0023) ✅
+
+- [x] `rust-boot-web`: `SecurityHeadersConfig` (`security.headers.*`) with
+      `X-Content-Type-Options`, `X-Frame-Options`, HSTS, `Referrer-Policy`, CSP
+      (all defaulted, `enabled` switch), and `CorsConfig` (`security.cors.*`)
+      building a validated `tower-http` CORS layer.
+- [x] `harden_router` applies both **last/outermost**, after auth route layers
+      and including the actuator. CORS is same-origin unless origins are
+      configured; `*` + credentials is a startup error (never a runtime panic).
+      Resolves LLD-03 §7.
+- [x] Config is read from the merged `Config`, not a `linkme` config component:
+      a downstream binary can drop the descriptor CGU, and hardening silently
+      disappearing is the wrong failure mode.
+- [x] `examples/sample-rust-boot` migrated off its hand-written CORS layer and
+      `app.cors_allowed_origins`; preflight and foreign-origin integration tests.
+
+### Increment 17 — Structured security audit events (2026-12-22, ADR-0024) ✅
+
+- [x] `rust-boot-security::audit`: one target `rust_boot::security::audit`,
+      fixed flat fields (`event`/`outcome`/`reason`/`subject`/`correlation_id`/
+      `trace_id`), no credential material by construction.
+- [x] Wired at the enforcement boundaries: auth middleware (401),
+      `#[pre_authorize]` / `RequireAnyRole` (403), CSRF rejections, and session
+      create/rotate/destroy. `AuthError::code` / `SessionError::code` are the
+      stable reason vocabulary; `RequestContext` supplies correlation/trace ids.
+- [x] Contract tests with a scoped capturing subscriber (target, fields,
+      context ids, no bearer token rendered).
+
+### Security enhancement roadmap (issue #7, Phase 2+)
+
+Source of truth: `docs/plans/security-enhancement-issue-7.md` (phased ledger +
+logical ADR map). Phase 1 is complete; the remaining requirements, in dependency
+order. ADR numbers are provisional until written.
+
+- [ ] **OIDC RP login flow** (ADR-0025): discovery, code + PKCE, state/nonce,
+      logout, and the session/OIDC auto-configuration module. `LLD-09` stays the
+      home until it lands; split `LLD-10` afterwards.
+- [ ] **Session store persistence** (amend ADR-0022, or a new ADR if shipped
+      in-tree): SQLx/SeaORM store, table schema/migration hook, atomic `touch`,
+      expired-row sweep. The trait stays in `rust-boot-security`.
+- [ ] **Multi-scheme authentication** (ADR-0026): ordered
+      `CompositeAuthenticator` chain + `ApiKeyAuthenticator` (constant-time
+      hashed keys, `SecretString` config).
+- [ ] **Multi-issuer JWT** (amend ADR-0020): `iss → key source` map replacing
+      "exactly one key source".
+- [ ] **Remote token strategies** (ADR-0027): OAuth2 introspection (RFC 7662)
+      and DPoP (RFC 9449), sharing `BootHttpClient` + secrets + TTL cache.
+- [ ] **Resource-level authorization** (ADR-0028): typed `ResourceAuthorizer`
+      (BOLA) via `register_dyn`, no SpEL; closes LLD-06's open row.
+
+---
+
 ## 6. Conventions & constraints (do not regress)
 
 1. **Macro path contract:** crates using `#[component]`/`#[config]`/`#[main]` only need
@@ -818,7 +895,10 @@ guards** ship; pointcut-style method security remains out of scope.
    code re-selection.
 7. **Config structs are components**: identified by `TypeId`, built before regular
    components, injectable as `Arc<T>`; a config struct and a component sharing a
-   `TypeId` is an error.
+   `TypeId` is an error. Exception (ADR-0023): web hardening
+   (`security.headers` / `security.cors`) is read directly from the merged
+   `Config` by `harden_router`, because a `linkme` descriptor can be dropped
+   from a downstream binary; do not "fix" it back to `#[config]`.
 8. **Secrets**: `SecretString`, redacted `Debug`, no serialization; never log config or
    request context wholesale.
 9. **Tests use explicit config**: prefer `rust_boot_test::TestApp::new()` (isolated by
@@ -870,9 +950,10 @@ cargo test -p rust-boot-macros --test main_exit   # → the Drop-order lock
 Current expected state: `./ci.sh --live` is green end to end — 12 gates, 19 feature
 combinations checked standalone, the data-starter exclusion negative check, packaging
 metadata, rustdoc, MSRV **1.89 verified**, and the live demo smoke. Workspace tests:
-**263** (increment 13 closed with 262; the exit-status lock adds one). Libraries *and*
-test targets are clippy-clean under `-D warnings` (the old `new_without_default`
-noise in `rust-boot-macros` fakes was silenced with a stated reason, not tolerated).
+**385** (2026-12-22, includes the session/CSRF, web-hardening, and audit suites).
+Libraries *and* test targets are clippy-clean under `-D warnings` (the old
+`new_without_default` noise in `rust-boot-macros` fakes was silenced with a stated
+reason, not tolerated).
 
 ---
 
@@ -947,3 +1028,7 @@ noise in `rust-boot-macros` fakes was silenced with a stated reason, not tolerat
    token = startup error. The example binaries now bind `observability.*` from
    `application.yml` before `init`. Tests: parser units, scoped-subscriber
    render, strict-config binding.
+7. **Security track (issue #7):** Phase 1 shipped (sessions/CSRF ADR-0022, web
+   hardening ADR-0023, audit ADR-0024). Next is Phase 2 OIDC (ADR-0025); run the
+   full `./ci.sh` before merging. Ledger + ADR map:
+   `docs/plans/security-enhancement-issue-7.md`.
