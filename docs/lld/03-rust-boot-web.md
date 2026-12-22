@@ -225,7 +225,7 @@ Request
 Response
 ```
 
-> **Increment 5 scope:** only `ContextLayer` (correlation-only) → `Router` shipped then. **Increment 8 added** OTel span creation + `.instrument()` + trace-id bridging to `ContextLayer` under its `otel` feature (no separate `TraceLayer`; see `lld/08` §1). **Increment 9 shipped the security surface as extractors** (`RequireAuth`/`CurrentUser` in `rust-boot-security`), **not** the `AuthLayer` middleware sketched in the target stack above — HLD-01 N5 bounds the need to "middleware + extractors" and the extractors are sufficient, so `AuthLayer` is deliberately unbuilt. Still open: `CorsLayer` default undecided (§7); `ErrorMapping` is handled per-handler via `AppError: IntoResponse` in v1 (a tower `ErrorMappingLayer` wrapper is a later refinement).
+> **Increment 5 scope:** only `ContextLayer` (correlation-only) → `Router` shipped then. **Increment 8 added** OTel span creation + `.instrument()` + trace-id bridging to `ContextLayer` under its `otel` feature (no separate `TraceLayer`; see `lld/08` §1). **Increment 9 shipped the security surface as extractors** (`RequireAuth`/`CurrentUser` in `rust-boot-security`), **not** the `AuthLayer` middleware sketched in the target stack above — HLD-01 N5 bounds the need to "middleware + extractors" and the extractors are sufficient, so `AuthLayer` is deliberately unbuilt. Still open: `CorsLayer` default undecided (§7); `ErrorMapping` is handled per-handler via `AppError: IntoResponse` in v1 (a tower `ErrorMappingLayer` wrapper is a later refinement). **Shipped 2026-12-23 (ADR-0025):** a `RequestTimeoutLayer` joins between `ContextLayer` and `ProblemLayer` when `server.request-timeout-ms` is configured (§10).
 
 ```rust
 // rust-boot-web/src/lib.rs — canonical target stack (auth/observability land in
@@ -373,6 +373,7 @@ impl axum::response::IntoResponse for AppError {
 | `Unauthorized` | 401 | "Unauthorized" |
 | `Forbidden` | 403 | "Forbidden" |
 | `Upstream` | 502 | "Bad Gateway" |
+| `Timeout` | 504 | "Gateway Timeout" (inbound deadline, ADR-0025) |
 | `Internal` / panic | 500 | "Internal Server Error" (sanitized) |
 
 ```rust
@@ -522,3 +523,88 @@ Two additions, both driven by `rust-boot-test` needing the web layer to be
   the `AppError` → `ProblemDetail` mapping, so one router produced two error
   shapes. Spring's `@ControllerAdvice` maps `MethodArgumentTypeMismatchException`
   into the problem body; rust-boot now normalizes the same way, stack-wide.
+
+---
+
+## 10. Incoming request deadline (ADR-0025, implemented 2026-12-23)
+
+> Status: implemented in `rust-boot-web` (`timeout.rs`, the
+> `AppError::Timeout` variant, router wiring). This section records the design
+> the code and tests were built against.
+
+### 10.1 Config
+
+```yaml
+server:
+  request-timeout-ms: 50000   # absent or 0 = no deadline
+```
+
+```rust
+// rust-boot-web/src/timeout.rs
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(default)]
+pub struct ServerConfig {
+    #[serde(alias = "request-timeout-ms")]
+    pub request_timeout_ms: Option<u64>,
+}
+```
+
+- Read from the merged `Config` in `build_root_router_selecting`
+  (`ctx.config()`), not from a `#[config]` component — same link-independence
+  rationale as `harden_router` (ADR-0023).
+- Absent section ⇒ no deadline. Unparseable value ⇒ `WebError::InvalidConfig
+  { section: "server", .. }` at startup.
+- Not `deny_unknown_fields`: `server.*` is a shared namespace.
+
+### 10.2 Layer
+
+```rust
+// rust-boot-web/src/timeout.rs
+pub struct RequestTimeoutLayer { timeout: Duration }
+pub struct RequestTimeoutService<S> { inner: S, timeout: Duration }
+// Service<Request<Body>>: tokio::time::timeout(self.timeout, inner.call(req))
+//   Ok(resp) => resp
+//   Err(_)   => { tracing::warn!(timeout_ms, "incoming request timed out");
+//                 AppError::Timeout.into_response() }
+```
+
+Requires tokio's `time` feature in `rust-boot-web`.
+
+### 10.3 Wiring / order
+
+```
+ContextLayer (outermost)
+  → RequestTimeoutLayer        // only when configured
+    → ProblemLayer
+      → Router
+```
+
+```rust
+let router = assemble_router_selecting(..).fallback(..).layer(ProblemLayer::new());
+let router = match request_timeout {
+    Some(t) => router.layer(RequestTimeoutLayer::new(t)),
+    None => router,
+};
+Ok(router.layer(context_layer).with_state(state))
+```
+
+- Inside `ContextLayer`: the timeout response keeps the correlation echo.
+- Outside the router: extraction, extractors and handler are covered.
+- `harden_router` stays last/outermost (headers/CORS decorate the 504 too).
+- Opt-in: no config ⇒ no layer ⇒ zero behavior change.
+
+### 10.4 Error contract
+
+`AppError::Timeout` → 504, kind `https://rust-boot.dev/errors/timeout`,
+title `Gateway Timeout`, fixed detail. No internal state.
+
+### 10.5 Tests
+
+- Slow handler + `server.request-timeout-ms = 20` ⇒ 504,
+  `application/problem+json`, kind `.../timeout`, and the response arrives
+  before the 200 ms handler could finish (the future was dropped).
+- Fast handler passes under a generous deadline.
+- No config ⇒ no layer installed (opt-out is the default; the config binding test covers absent/`0`).
+- Timeout response carries the correlation echo (layer order).
+- `AppError::Timeout` status/problem mapping unit test.
+- Router build rejects a malformed `server.request-timeout-ms`.

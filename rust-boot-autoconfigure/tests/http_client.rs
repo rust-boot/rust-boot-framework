@@ -8,8 +8,8 @@
 #[used]
 static ANCHOR: fn() = rust_boot_autoconfigure::http_client_anchor;
 
-use rust_boot_core::{AppContext, Config};
-use rust_boot_http_client::BootHttpClient;
+use rust_boot_core::{AppContext, Config, ContextError};
+use rust_boot_http_client::{BootHttpClient, ClientError, HttpClients};
 use std::sync::Arc;
 
 fn cfg() -> Config {
@@ -114,4 +114,110 @@ async fn module_client_works_for_a_real_round_trip() {
         ua, "rust-boot-demo/9",
         "http-client.user-agent applied at send"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Named clients (ADR-0026)
+// ---------------------------------------------------------------------------
+
+/// `http-client.timeout-ms` = 40 ms default; `payments` overrides to 5 s;
+/// `inventory` inherits the default (its only own key is a connect timeout).
+fn cfg_with_clients() -> Config {
+    Config::builder()
+        .no_process_env()
+        .no_process_args()
+        .toml_str(
+            r#"
+            [http-client]
+            timeout-ms = 40
+            [http-client.clients.payments]
+            timeout-ms = 5000
+            [http-client.clients.inventory]
+            connect-timeout-ms = 10
+            "#,
+        )
+        .build()
+        .unwrap()
+}
+
+/// Serves 200 after `delay_ms`.
+async fn slow_stub(delay_ms: u64) -> String {
+    use axum::routing::any;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let app = axum::Router::new().fallback(any(move || async move {
+            tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+            "ok"
+        }));
+        axum::serve(listener, app).await.unwrap();
+    });
+    format!("http://{addr}")
+}
+
+#[test]
+fn no_clients_section_registers_no_registry() {
+    let ctx = AppContext::builder().config(cfg()).build().unwrap();
+    assert!(
+        ctx.get::<HttpClients>().is_none(),
+        "empty clients ⇒ no registry component"
+    );
+}
+
+#[tokio::test]
+async fn named_clients_register_and_inherit_per_field() {
+    let base = slow_stub(300).await;
+    let ctx = AppContext::builder()
+        .config(cfg_with_clients())
+        .build()
+        .unwrap();
+    let clients = ctx.get::<HttpClients>().expect("named registry registered");
+    assert_eq!(
+        clients.names().collect::<Vec<_>>(),
+        vec!["inventory", "payments"]
+    );
+
+    // payments overrides the 40 ms default ⇒ the 300 ms stub succeeds.
+    let payments = clients.get("payments").unwrap();
+    assert!(payments.get(&base).send().await.is_ok());
+
+    // inventory inherits the 40 ms default ⇒ it times out.
+    let inventory = clients.get("inventory").unwrap();
+    let err = inventory.get(&base).send().await.unwrap_err();
+    assert!(matches!(err, ClientError::Timeout), "{err:?}");
+}
+
+#[test]
+fn unknown_named_client_key_fails_startup() {
+    let cfg = Config::builder()
+        .no_process_env()
+        .no_process_args()
+        .toml_str("[http-client.clients.payments]\ntimeout = 5")
+        .build()
+        .unwrap();
+    let err = AppContext::builder().config(cfg).build().unwrap_err();
+    assert!(matches!(err, ContextError::Config { .. }), "{err:?}");
+}
+
+#[test]
+fn app_registered_registry_backs_off_the_named_module() {
+    let own = HttpClients::new([("own".to_owned(), Arc::new(BootHttpClient::new()))]);
+    let ctx = AppContext::builder()
+        .config(cfg_with_clients())
+        .register(Arc::new(own))
+        .build()
+        .unwrap();
+    let clients = ctx.get::<HttpClients>().unwrap();
+    assert_eq!(clients.names().collect::<Vec<_>>(), vec!["own"]);
+}
+
+#[test]
+fn app_client_backs_off_only_the_default_module() {
+    let ctx = AppContext::builder()
+        .config(cfg_with_clients())
+        .register(Arc::new(BootHttpClient::new()))
+        .build()
+        .unwrap();
+    let clients = ctx.get::<HttpClients>().expect("named module still runs");
+    assert_eq!(clients.len(), 2);
 }

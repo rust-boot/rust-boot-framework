@@ -296,6 +296,12 @@ async fn env_redacts_key_patterns_and_url_userinfo() {
     // snake_case here because http-client is a #[config] struct (aliases cover it);
     // the policy tree below needs kebab — see the note in application.yml.
     assert_eq!(v["http-client"]["timeout_ms"], 5000, "{v}");
+    // ADR-0025/0026: the file's server deadline and named client are visible.
+    assert_eq!(v["server"]["request_timeout_ms"], 50000, "{v}");
+    assert_eq!(
+        v["http-client"]["clients"]["payments"]["timeout-ms"], 1500,
+        "{v}"
+    );
     assert_eq!(v["app"]["greeting"], "hello from application.yml", "{v}");
     // …while `authorization` (a pattern word) folds the propagation subtree,
     // including allowed-hosts. Noted as deliberate over-redaction in the plan.
@@ -388,4 +394,16 @@ async fn graph_is_built_once_and_shared_by_handlers() {
         &ctx.get::<sea_orm::DatabaseConnection>().unwrap(),
         &ctx.get::<sea_orm::DatabaseConnection>().unwrap()
     ));
+}
+
+#[tokio::test]
+async fn named_http_client_is_registered_from_application_yml() {
+    // ADR-0026: `http-client.clients.payments` becomes one registry component
+    // (two BootHttpClients would collide in the TypeId-keyed store).
+    let ctx = web_demo::started_context().await;
+    let clients = ctx
+        .get::<rust_boot_http_client::HttpClients>()
+        .expect("named registry registered from application.yml");
+    assert!(clients.get("payments").is_some(), "{clients:?}");
+    assert!(clients.get("not-configured").is_none());
 }

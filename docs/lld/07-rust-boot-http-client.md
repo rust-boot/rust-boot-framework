@@ -209,3 +209,150 @@ construction and inside the app-provided exchanger; never logged
   (`max_retries`, default 0), transport errors only, idempotent methods
   only, `try_clone`-ability required (streaming bodies are never re-sent);
   HTTP-status retries remain open.
+
+---
+
+## 6. Transport configuration & named clients (ADR-0026, implemented 2026-12-23)
+
+> Status: implemented (`HttpClientSettings`, the `HttpClients` registry, the
+> extra builder methods and the second autoconfigure module).
+
+### 6.1 Config surface
+
+```yaml
+http-client:
+  # top level = the default client AND the base for every named client
+  timeout-ms: 5000
+  connect-timeout-ms: 1000
+  read-timeout-ms: 5000
+  pool-idle-timeout-ms: 90000
+  http2-keep-alive-timeout-ms: 10000
+  pool-max-idle-per-host: 32
+  tcp-keepalive-ms: 60000
+  tcp-keepalive-interval-ms: 30000
+  tcp-keepalive-retries: 5
+  tcp-nodelay: true
+  http2-keep-alive-interval-ms: 30000
+  http2-keep-alive-while-idle: true
+  http-version: auto               # auto | http1 | http2
+  max-redirects: 10                # 0 = never follow redirects
+  referer: true
+  user-agent: "my-app/1.0"
+  max-retries: 0
+  retry-base-delay-ms: 100
+  clients:
+    payments: { timeout-ms: 1500, max-retries: 1 }
+    inventory: { timeout-ms: 4000 }
+```
+
+- Durations are milliseconds; **`0` means "unset"**. Field names are
+  snake_case (env: `TIMEOUT_MS`) with kebab-case aliases (YAML/TOML).
+- Named entries override **per field** over the top level
+  (`override.or(base)`); an unset field is inherited, not reset.
+- `http-version` is one enum because `http1_only` and
+  `http2_prior_knowledge` are mutually exclusive.
+
+### 6.2 Types
+
+```rust
+// rust-boot-http-client/src/config.rs
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct HttpClientSettings { /* the 18 fields above */ }
+
+impl HttpClientSettings {
+    pub fn merged_over(&self, base: &Self) -> Self;       // self wins per field
+    pub fn apply(&self, b: BootHttpClientBuilder) -> BootHttpClientBuilder;
+}
+
+// rust-boot-http-client/src/clients.rs
+#[derive(Clone, Default)]
+pub struct HttpClients(BTreeMap<String, Arc<BootHttpClient>>);
+impl HttpClients {
+    pub fn get(&self, name: &str) -> Option<Arc<BootHttpClient>>;
+    pub fn names(&self) -> impl Iterator<Item = &str>;
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &Arc<BootHttpClient>)>;
+}
+```
+
+`rust-boot-autoconfigure/src/http_client.rs` keeps `HttpConfig` as the
+`#[config(prefix = "http-client", strict)]` struct: the same top-level fields
+plus `clients: BTreeMap<String, HttpClientSettings>`. The duplication is forced
+by serde: `deny_unknown_fields` is incompatible with `#[serde(flatten)]`.
+
+### 6.3 Registration
+
+| Module | Order | Backs off if | Provides |
+|---|---|---|---|
+| `rust-boot:autoconfigure:http-client` (existing) | 200 | `BootHttpClient` present | the default client from the top-level settings |
+| `rust-boot:autoconfigure:http-client-named` (new) | 201 | `HttpClients` present | the registry, one merged client per `clients.<name>`; registers nothing when the map is empty |
+
+`HttpConfig` extraction errors now propagate (`ContextError::Config`) instead
+of `unwrap_or_default()`: a misspelled key aborts startup (ADR-0014) instead of
+silently reverting the whole section.
+
+App usage: `Inject<HttpClients>`, then `clients.get("payments")`. The default
+`BootHttpClient` remains a separate TypeId leaf (ADR-0008: no qualifiers).
+
+### 6.4 Attribute inventory (reqwest 0.12)
+
+**Config-exposed** (the §6.1 keys, plus `max-retries`/`retry-base-delay-ms` on
+the framework retry loop).
+
+**Programmatic only:**
+
+| reqwest method | Why not config |
+|---|---|
+| `local_address`, `interface` | deployment identity; `interface` is platform-gated |
+| `proxy`, `no_proxy` | proxy credentials/URLs are secrets; env proxies already apply |
+| `unix_socket`, `connector_layer` | transport replacement, not tuning |
+| `connection_verbose` | debugging switch |
+| `retry(reqwest::retry::Builder)` | see §6.5 |
+| `http2_initial_*_window_size`, `http2_adaptive_window`, `http2_max_frame_size`, `http2_max_header_list_size` | expert HTTP/2 tuning |
+| `http09_responses`, HTTP/1 response-parsing toggles | parsing leniency, not transport |
+| `default_headers` | headers belong to the propagation policy (ADR-0006/0012) |
+
+**Never via config** (security / identity): `identity`, root certificates and
+CRLs, `danger_accept_invalid_certs`, `danger_accept_invalid_hostnames`, TLS
+version bounds, `tls_sni`, TLS backend selection; cookie store (not compiled in,
+ADR-0006/0012). `https_only` may be promoted later as a hardening flag.
+
+**Platform-gated:** `tcp_user_timeout` (Linux/Android/Fuchsia only) stays out.
+
+### 6.5 Retry layering
+
+reqwest 0.12 retries protocol NACKs with a token budget **by default**
+(`ClientBuilder::retry`, `max_retries_per_request` default 2). The framework
+loop (§1) is transport-only, idempotent-only and `try_clone`-gated. Therefore
+`max-retries: 0` means "no framework retry", not "no retry at all"; the
+framework loop stays the only config surface to avoid stacking two configurable
+retry loops. `BootHttpClientBuilder::retry` is the programmatic escape hatch.
+
+### 6.6 Per-request deadline
+
+```rust
+impl Outbound<'_> {
+    /// Per-call deadline, overriding the client default for this request.
+    pub fn timeout(self, t: Duration) -> Self;  // reqwest RequestBuilder::timeout
+}
+```
+
+Useful with ADR-0025's inbound deadline: shorten one call without building a
+second client.
+
+### 6.7 Tests
+
+- `max_redirects(0)` does not follow a stub redirect; `limited(1)` follows one.
+- `Outbound::timeout` shorter than a slow stub ⇒ `ClientError::Timeout` even
+  when the client-level timeout is longer.
+- `read_timeout` fires on a stub that drips a body slower than the per-read
+  deadline.
+- `http_version(Http1)` reaches a plain HTTP/1 stub (the `Http2` prior-knowledge
+  path is a builder mapping, not asserted end-to-end against a negotiating server).
+- `merged_over` per-field precedence; unknown key rejected; `http-version`
+  round-trips.
+- Autoconfigure: `payments` gets its 1500 ms timeout while `inventory`/default
+  inherit 5000 ms; app-registered `HttpClients` backs the named module off;
+  app-registered `BootHttpClient` backs off only the default module; an
+  invalid named-client key aborts startup; empty `clients` ⇒
+  `ctx.get::<HttpClients>()` is `None`.

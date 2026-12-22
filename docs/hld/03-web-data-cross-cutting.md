@@ -148,6 +148,26 @@ Authentication and authorization are two mechanisms with two distinct failure co
 - SpEL is still not the predicate language (HLD-01 N6): role checks are typed Rust. A
   runtime policy language (CEL) would be an optional, separately decided layer.
 
+### 2.3 Request deadline (ADR-0025)
+
+`server.request-timeout-ms` bounds the whole inbound request (body extraction,
+extractors, handler). It is opt-in: absent or `0` installs no layer, so streaming
+and long-poll endpoints keep their current behavior.
+
+- Enforced by `RequestTimeoutLayer` (`tokio::time::timeout`), placed **inside
+  `ContextLayer`** (the timeout response keeps the correlation echo) and
+  **outside the router**.
+- Expiry returns **504 `application/problem+json`** (`AppError::Timeout`, kind
+  `https://rust-boot.dev/errors/timeout`) and drops the handler future, which
+  cancels its in-flight downstream calls.
+- It bounds the response future, not a streamed body, and it is not a
+  replacement for hyper's connection-level read/idle timeouts (not exposed by
+  `axum::serve`).
+- Invalid values fail startup (`WebError::InvalidConfig`), never a request-time
+  panic.
+
+The outbound half of the budget lives at `http-client.*` (ADR-0026, HLD-04 §6).
+
 ---
 
 ## 3. Data

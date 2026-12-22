@@ -2,7 +2,7 @@
 
 **Purpose:** The single source of truth mapping every Spring Boot building block (from `analysis/01`) to its rust-boot equivalent, with a status and the ADR/HLD reference. This is the Rosetta stone for the whole project — consult it before claiming parity or writing new code.
 
-**Feeds from:** `analysis/01-spring-boot-inventory.md` (source list), `analysis/03` (feasibility), HLD-01/02/03/04, ADR-0001..0021.
+**Feeds from:** `analysis/01-spring-boot-inventory.md` (source list), `analysis/03` (feasibility), HLD-01/02/03/04, ADR-0001..0026.
 
 **Feeds into:** every other LLD and the implementation phase; used to keep scope honest and detect accidental parity-creep.
 
@@ -68,6 +68,7 @@
 | Exception handling (`@ControllerAdvice`) | `AppError` + `IntoResponse`, plus `ProblemLayer` normalizing framework-synthesized errors (extractor rejections, 405) so one shape reaches the client | full (different form) | HLD-03 §2.1, lld/03 §5, §5.5 (increment 13) |
 | RFC 7807 `ProblemDetail` | `ProblemDetail` struct; `application/problem+json` on **every** 4xx/5xx (idempotent normalization; 5xx bodies dropped, not echoed) | full | lld/03 §5, §5.5 |
 | Servlet `Filter` / `OncePerRequestFilter` | `tower::Layer` | full | ADR-0005 |
+| Request timeout (`server.tomcat.connection-timeout` / async request timeout) | `server.request-timeout-ms` → `RequestTimeoutLayer`: 504 `problem+json`, handler future dropped (downstream calls cancelled) | full | ADR-0025, lld/03 §10 |
 | `HandlerInterceptor` | custom pre/post tower layer | partial | HLD-03 §2 |
 | CORS (`@CrossOrigin`) | `tower-http::cors::CorsLayer` | full | HLD-03 §2 |
 | Multipart | `axum::extract::Multipart` | partial | ADR-0005 |
@@ -110,6 +111,8 @@
 | Actuator endpoints | `rust-boot-actuator` — `/actuator/{health,info,metrics,env,components}` (`/beans` renamed: Rust vocabulary is components; `/loggers` deferred) | full (loggers excepted) | HLD-03 §5.2, lld/05 |
 | `RequestContextHolder` / MDC | task-local `CURRENT_CONTEXT` + span fields | full (different form) | ADR-0006 |
 | `RestTemplate`/`WebClient` interceptors | `BootHttpClient` + propagation policy (built-in concerns: correlation/trace/attrs/bearer; no arbitrary user-interceptor hook) | partial | ADR-0006, lld/07 |
+| `RestTemplate`/`WebClient` connection settings (timeouts, pool, keep-alive) | `http-client.*` (`HttpClientSettings`: timeout/connect/read, pool, TCP, HTTP/2 keep-alive, protocol, redirects, referer, UA) | partial (TLS/proxy stay programmatic) | ADR-0026, lld/07 §6 |
+| Multiple `RestClient` beans with `@Qualifier` | `HttpClients` registry (`http-client.clients.<name>`, `clients.get(name)`) | different-paradigm (runtime map, not beans) | ADR-0026, lld/07 §6 |
 | Spring Security (full parity / method security) | middleware + extractors; method security out of scope | partial/out-of-scope | HLD-01 N5 |
 | Testing `@SpringBootTest` | `TestApp::new().build()` (isolated config) + `TestServer` over the real layered router | full | HLD-03 §6.1, lld/03 §9 |
 | Testing `@MockBean` | `TestApp::replace::<T>` / `replace_dyn::<dyn Tr + Send + Sync>` + `mockall` (re-exported) | full (different form) | HLD-03 §6.1, ADR-0019 |

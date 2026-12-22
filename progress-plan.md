@@ -1,6 +1,6 @@
 # rust-boot — Progress & Plan
 
-> **Last updated:** 2026-12-22
+> **Last updated:** 2026-12-23
 > **Repo:** `/Users/saurabhsuman/Documents/Idea/code/rust-boot`
 > **State:** Increments 1–12 green and committed. 6a: data boundary +
 > `TxState` guard + SeaORM/sqlx; 7: `BootHttpClient`; 8: observability
@@ -51,7 +51,7 @@
 > and claim logging is redacted by default with `loggable-claims`/`sensitive-claims`.
 > `KeycloakAuthenticator` and `/api/me` read verified claims instead of re-decoding
 > the token; `serde_json` is now a mandatory dependency of `rust-boot-security`.
-> `cargo test --workspace` passes (262 tests at the time; 385 as of 2026-12-22)
+> `cargo test --workspace` passes (262 tests at the time; 408 as of 2026-12-23)
 > and `./ci.sh --live` is green;
 > `hello-world` and `web-demo` both run end-to-end.
 > **Security enhancement, issue #7 (2026-12-22):** browser sessions + CSRF
@@ -60,6 +60,12 @@
 > audit events (ADR-0024). Phase 1 of the issue is complete; the phased
 > ledger and the logical ADR map for Phase 2+ live in
 > `docs/plans/security-enhancement-issue-7.md`.
+> **Request deadlines & named HTTP clients (2026-12-23, ADR-0025/0026,
+> shipped):** an opt-in inbound deadline
+> (`server.request-timeout-ms` → 504 `problem+json`, cancelling the handler and
+> its downstream calls), the full config-exposed reqwest transport attribute
+> set, and per-downstream clients (`http-client.clients.<name>.*`, inheriting
+> the top-level defaults) reachable through an `HttpClients` registry.
 
 This document is the working plan. It records what exists, what is half-finished, and the
 ordered path forward. Design sources of truth remain `docs/hld/`, `docs/lld/`, and
@@ -98,7 +104,7 @@ metadata, rustdoc, and MSRV) + commit.
 - Cargo workspace with **19 members** (15 crates + 4 examples: `hello-world`,
   `web-demo`, `sample-rust-boot`, `session-demo`), centralized
   `[workspace.dependencies]` in the root `Cargo.toml`.
-- Docs complete: 4 analysis docs, 4 HLD docs, **24 ADRs** (indexed, with a
+- Docs complete: 4 analysis docs, 4 HLD docs, **26 ADRs** (indexed, with a
   divergence log, in `docs/decisions/README.md`), 9 LLD docs + index (all nine
   reconciled against shipped code), per-increment plans in `docs/plans/`.
 - **Build/release infrastructure** (increment 13): `ci.sh` — the single definition
@@ -854,26 +860,53 @@ guards** ship; pointcut-style method security remains out of scope.
 - [x] Contract tests with a scoped capturing subscriber (target, fields,
       context ids, no bearer token rendered).
 
+### Increment 18 — Request deadlines & named HTTP clients (2026-12-23, ADR-0025/0026) ✅
+
+- [x] **Incoming deadline** (`rust-boot-web`): `ServerConfig`
+      (`server.request-timeout-ms`, absent/0 = none), `RequestTimeoutLayer`
+      (`tokio::time::timeout`), `AppError::Timeout` → 504 `problem+json`
+      (kind `.../timeout`), wired inside `ContextLayer` and outside the router;
+      tokio `time` feature. Expiry drops the handler future (downstream calls
+      cancelled).
+- [x] **Transport attributes** (`rust-boot-http-client`): builder methods for
+      read timeout, pool idle/size, TCP keep-alive (duration/interval/retries),
+      `TCP_NODELAY`, HTTP/2 keep-alive, `http-version` enum, redirect policy,
+      referer; `Outbound::timeout` per-call override.
+- [x] **Config model**: `HttpClientSettings` (18 fields, snake_case primary +
+      kebab aliases, `deny_unknown_fields`, `0` = unset) with `merged_over` /
+      `apply`; `HttpConfig` keeps its top-level fields and gains
+      `clients: BTreeMap<String, HttpClientSettings>`; extraction errors
+      propagate instead of `unwrap_or_default`.
+- [x] **Named clients**: `HttpClients` registry component; a second
+      autoconfigure module (`http-client-named`, order 201, backs off on
+      `HttpClients`) registering one merged client per name, nothing when
+      empty.
+- [x] Tests per LLD-03 §10.5 / LLD-07 §6.7 (504 + problem+json, layer order,
+      inheritance, back-off, invalid key, redirect cap, per-request timeout);
+      web-demo config exercises a named client and the server deadline.
+      `cargo fmt`, `clippy -D warnings`, and `cargo test --workspace` green
+      (406 tests).
+
 ### Security enhancement roadmap (issue #7, Phase 2+)
 
 Source of truth: `docs/plans/security-enhancement-issue-7.md` (phased ledger +
 logical ADR map). Phase 1 is complete; the remaining requirements, in dependency
 order. ADR numbers are provisional until written.
 
-- [ ] **OIDC RP login flow** (ADR-0025): discovery, code + PKCE, state/nonce,
+- [ ] **OIDC RP login flow** (ADR-0027): discovery, code + PKCE, state/nonce,
       logout, and the session/OIDC auto-configuration module. `LLD-09` stays the
       home until it lands; split `LLD-10` afterwards.
 - [ ] **Session store persistence** (amend ADR-0022, or a new ADR if shipped
       in-tree): SQLx/SeaORM store, table schema/migration hook, atomic `touch`,
       expired-row sweep. The trait stays in `rust-boot-security`.
-- [ ] **Multi-scheme authentication** (ADR-0026): ordered
+- [ ] **Multi-scheme authentication** (ADR-0028): ordered
       `CompositeAuthenticator` chain + `ApiKeyAuthenticator` (constant-time
       hashed keys, `SecretString` config).
 - [ ] **Multi-issuer JWT** (amend ADR-0020): `iss → key source` map replacing
       "exactly one key source".
-- [ ] **Remote token strategies** (ADR-0027): OAuth2 introspection (RFC 7662)
+- [ ] **Remote token strategies** (ADR-0029): OAuth2 introspection (RFC 7662)
       and DPoP (RFC 9449), sharing `BootHttpClient` + secrets + TTL cache.
-- [ ] **Resource-level authorization** (ADR-0028): typed `ResourceAuthorizer`
+- [ ] **Resource-level authorization** (ADR-0030): typed `ResourceAuthorizer`
       (BOLA) via `register_dyn`, no SpEL; closes LLD-06's open row.
 
 ---
@@ -950,8 +983,7 @@ cargo test -p rust-boot-macros --test main_exit   # → the Drop-order lock
 Current expected state: `./ci.sh --live` is green end to end — 12 gates, 19 feature
 combinations checked standalone, the data-starter exclusion negative check, packaging
 metadata, rustdoc, MSRV **1.89 verified**, and the live demo smoke. Workspace tests:
-**385** (2026-12-22, includes the session/CSRF, web-hardening, and audit suites).
-Libraries *and* test targets are clippy-clean under `-D warnings` (the old
+**408** (2026-12-23, includes the session/CSRF, web-hardening, audit, request-deadline and named-client suites). Libraries *and* test targets are clippy-clean under `-D warnings` (the old
 `new_without_default` noise in `rust-boot-macros` fakes was silenced with a stated
 reason, not tolerated).
 
@@ -966,10 +998,16 @@ reason, not tolerated).
    binding + loopback dummy + the `rust-boot-test` slice/mock harness; and release
    polish — `ProblemLayer`, tested demo, `ci.sh` + Actions, licenses/metadata,
    verified MSRV, ADR index).
-2. Next full increment: **6b — the macro pass** (`#[transactional]` body rewrite,
+2. Candidate next full increments:
+   - **Increment 18 — request deadlines & named HTTP clients** (ADR-0025/0026,
+     shipped 2026-12-23; checklist in §5): inbound
+     `server.request-timeout-ms` → 504 `problem+json`, the configurable reqwest
+     transport attribute set, and `http-client.clients.<name>.*` behind the
+     `HttpClients` registry.
+   - **6b — the macro pass** (`#[transactional]` body rewrite,
    `#[sea_repository]`/`#[finders]` sugar, the Diesel boundary design pass, plus
-   the deferred `@DataJpaTest` in-memory-DB helpers in `rust-boot-test` — the
-   harness deliberately carries no data dependency).
+     the deferred `@DataJpaTest` in-memory-DB helpers in `rust-boot-test` — the
+     harness deliberately carries no data dependency).
    Remaining **13 stragglers**, all recorded rather than hidden:
    `#[rust_boot_framework::main]` still cannot take `register`/`register_dyn` (web-demo
    uses `run_with`; a `#[main(builder = …)]` form or an `App` type is the fix);
@@ -1029,6 +1067,6 @@ reason, not tolerated).
    `application.yml` before `init`. Tests: parser units, scoped-subscriber
    render, strict-config binding.
 7. **Security track (issue #7):** Phase 1 shipped (sessions/CSRF ADR-0022, web
-   hardening ADR-0023, audit ADR-0024). Next is Phase 2 OIDC (ADR-0025); run the
+   hardening ADR-0023, audit ADR-0024). Next is Phase 2 OIDC (ADR-0027); run the
    full `./ci.sh` before merging. Ledger + ADR map:
    `docs/plans/security-enhancement-issue-7.md`.

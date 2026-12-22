@@ -8,10 +8,9 @@ implementation note lives *in the ADR itself* and is listed in
 [Divergence log](#divergence-log-amendments--implementation-notes) — an ADR that
 silently drifts from the code is worse than no ADR.
 
-- **24 ADRs**, all accepted, dated 2026-11-21 → 2026-12-22.
+- **26 ADRs**, all accepted, dated 2026-11-21 → 2026-12-23.
 - 5 carry amendments/notes that changed the decision's *shape* (0008, 0016, 0017, 0013, 0020).
-- 2 are accepted-but-unbuilt (0018: the flag exists, the macro is deferred to 6b;
-  0021: the pattern log format is specified, the formatter is not written).
+- 1 is accepted-but-unbuilt (0018: the flag exists, the macro is deferred to 6b).
 
 ## Index by theme
 
@@ -43,6 +42,13 @@ silently drifts from the code is worse than no ADR.
 | [0017](0017-data-starters-parity-v1.md) | Data starter parity: sqlx + diesel ship in v1 alongside SeaORM | All three starters exist as crates. **Sequencing amended 2026-11-25: seaorm + sqlx in 6a, diesel re-sequenced (still stub)** | `data-seaorm`, `data-sqlx`, `data-diesel` (stub, `publish = false`) |
 | [0002](0002-transactions-guard-plus-experimental-macro.md) | Transactions: explicit guard (supported) + `#[transactional]` (experimental) | Guard is the primary API; macro is opt-in experimental | `TxState` shipped; macro see 0018 |
 | [0018](0018-transactional-macro-v1.md) | `#[transactional]` body-rewrite macro built in v1 (experimental) | Macro rewrites the body; no ambient executor | **Not built.** `experimental-transactional` feature exists in `rust-boot-macros` + umbrella but gates no code; deferred to 6b |
+
+### Web & outbound HTTP
+
+| # | Decision | Locks down | Shows up in code as |
+|---|---|---|---|
+| [0025](0025-incoming-request-deadline.md) | Incoming request deadline: `server.request-timeout-ms` | Opt-in (absent/`0` = none); `RequestTimeoutLayer` inside `ContextLayer`, outside the router; expiry = 504 `problem+json` and the handler future (with its downstream calls) is dropped; no hyper connection timeouts via `axum::serve` | `RequestTimeoutLayer`, `ServerConfig`, `AppError::Timeout` |
+| [0026](0026-named-http-clients-transport-config.md) | Named HTTP clients + configurable transport attributes | `HttpClientSettings` is the single attribute vocabulary; per-field inheritance; named clients live in an `HttpClients` registry because TypeId DI has no qualifiers; TLS trust/danger flags are never config; the framework retry loop is the only retry config surface | `HttpClientSettings`, `HttpClients`, `HttpConfig.clients`, a second autoconfigure module |
 
 ### Request context, propagation & security
 

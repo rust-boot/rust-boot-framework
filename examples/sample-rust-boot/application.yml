@@ -28,6 +28,32 @@ app:
       client_key: "certs/client.key"
       ca_cert: "certs/ca.crt"
 
+server:
+  # Framework web policy, distinct from `app.server.port` above: the inbound
+  # request deadline in milliseconds (ADR-0025). Absent or 0 = no deadline.
+  # Budget rule: it must exceed the worst-case downstream time (here up to
+  # 2 × 15 s sequential) plus handler overhead; 50 s leaves ~20 s headroom.
+  request_timeout_ms: 50000
+
+http-client:
+  # Transport settings for the auto-configured BootHttpClient (ADR-0026).
+  # NOTE: this sample's own downstream calls are raw reqwest clients (mTLS
+  # needs a client identity, which ADR-0026 keeps programmatic), so these
+  # values configure the injectable framework client, not `Downstreams`.
+  # Durations are milliseconds; 0 = unset (reqwest default applies).
+  timeout_ms: 15000
+  connect_timeout_ms: 5000
+  read_timeout_ms: 15000
+  pool_max_idle_per_host: 16
+  tcp_keepalive_ms: 60000
+  # Named clients become one `HttpClients` registry component (a second
+  # `BootHttpClient` bean would collide in the TypeId-keyed store, ADR-0008):
+  #   let clients = ctx.get::<HttpClients>(); clients.get("downstream-jwt");
+  # Every unset field is inherited from the top level above.
+  clients:
+    downstream-jwt:
+      timeout-ms: 10000
+
 context:
   propagation:
     # The framework propagator builds every downstream request from these
