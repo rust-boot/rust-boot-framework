@@ -17,6 +17,7 @@ use rust_boot_core::AppContext;
 use crate::context_layer::ContextLayer;
 use crate::error::{not_found_fallback, WebError};
 use crate::state::AppState;
+use crate::timeout::{RequestTimeoutLayer, ServerConfig};
 
 /// Constructs a controller's sub-`Router`, hydrating its `Inject<T>` components
 /// from `ctx` into per-route `Extension` layers (ADR-0011 §Decision.1). Emitted
@@ -171,6 +172,9 @@ pub fn build_root_router_selecting(
 ) -> Result<Router<()>, WebError> {
     let mounted = selected_controllers(include);
     validate_controllers_in(&ctx, &mounted)?;
+    // Inbound deadline (ADR-0025): opt-in, read from the merged config like
+    // the hardening policy (link-independent, ADR-0023's rationale).
+    let request_timeout = ServerConfig::from_config(ctx.config())?.request_timeout();
     // Layer order (outermost → inner): ContextLayer runs first so the request
     // context task-local is established for the router + fallback below.
     #[allow(unused_mut)] // `mut` is only written under the otel feature
@@ -189,14 +193,19 @@ pub fn build_root_router_selecting(
         }
     }
     let state = AppState { ctx };
-    Ok(assemble_router_selecting(&state.ctx, None, include)
+    let router = assemble_router_selecting(&state.ctx, None, include)
         .fallback(not_found_fallback)
         // Layer order inside-out: ProblemLayer normalizes any non-problem error
         // (axum's own extractor/405 rejections); ContextLayer runs outside it so
         // the correlation echo lands on the *rewritten* response.
-        .layer(crate::problem::ProblemLayer::new())
-        .layer(layer)
-        .with_state(state))
+        .layer(crate::problem::ProblemLayer::new());
+    // The deadline sits inside ContextLayer (the 504 keeps the correlation
+    // echo) and outside the router (extraction + handler are covered).
+    let router = match request_timeout {
+        Some(timeout) => router.layer(RequestTimeoutLayer::new(timeout)),
+        None => router,
+    };
+    Ok(router.layer(layer).with_state(state))
 }
 
 #[cfg(test)]
@@ -206,6 +215,26 @@ mod tests {
 
     /// A component that is never registered, to exercise the absent-probe.
     struct NotRegistered;
+
+    /// A malformed `server.*` section aborts startup at router build time
+    /// (proves the deadline config is actually read, ADR-0025).
+    #[test]
+    fn build_root_router_rejects_malformed_server_config() {
+        let config = rust_boot_core::Config::builder()
+            .no_process_env()
+            .no_process_args()
+            .toml_str("[server]\nrequest-timeout-ms = \"soon\"")
+            .build()
+            .unwrap();
+        let ctx = Arc::new(AppContext::builder().config(config).build().unwrap());
+        assert!(matches!(
+            build_root_router(ctx),
+            Err(WebError::InvalidConfig {
+                section: "server",
+                ..
+            })
+        ));
+    }
 
     fn empty_ctx() -> AppContext {
         let config = rust_boot_core::Config::builder()

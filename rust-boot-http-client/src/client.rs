@@ -247,6 +247,23 @@ impl Default for BootHttpClient {
     }
 }
 
+/// Protocol selection for the client.
+///
+/// reqwest's `http1_only()` and `http2_prior_knowledge()` are mutually
+/// exclusive, so configuration exposes one enum instead of two booleans
+/// (ADR-0026).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HttpVersion {
+    /// Negotiate per request (reqwest default).
+    #[default]
+    Auto,
+    /// HTTP/1 only (`ClientBuilder::http1_only`).
+    Http1,
+    /// HTTP/2 only, prior knowledge (`ClientBuilder::http2_prior_knowledge`).
+    Http2,
+}
+
 /// Builder for [`BootHttpClient`].
 #[derive(Default)]
 pub struct BootHttpClientBuilder {
@@ -254,6 +271,20 @@ pub struct BootHttpClientBuilder {
     token_exchange: Option<std::sync::Arc<dyn crate::token::TokenExchanger>>,
     timeout: Option<Duration>,
     connect_timeout: Option<Duration>,
+    read_timeout: Option<Duration>,
+    pool_idle_timeout: Option<Duration>,
+    pool_max_idle_per_host: Option<usize>,
+    tcp_keepalive: Option<Duration>,
+    tcp_keepalive_interval: Option<Duration>,
+    tcp_keepalive_retries: Option<u32>,
+    tcp_nodelay: Option<bool>,
+    http2_keep_alive_interval: Option<Duration>,
+    http2_keep_alive_timeout: Option<Duration>,
+    http2_keep_alive_while_idle: Option<bool>,
+    http_version: Option<HttpVersion>,
+    max_redirects: Option<u32>,
+    referer: Option<bool>,
+    retry_policy: Option<reqwest::retry::Builder>,
     user_agent: Option<String>,
     max_retries: Option<u32>,
     retry_base_delay: Option<Duration>,
@@ -295,6 +326,92 @@ impl BootHttpClientBuilder {
         self
     }
 
+    /// Per-read timeout: applies to each read operation and resets after a
+    /// successful read (stalled-body detection; ADR-0026).
+    pub fn read_timeout(mut self, timeout: Duration) -> Self {
+        self.read_timeout = Some(timeout);
+        self
+    }
+
+    /// How long an idle keep-alive socket may stay in the pool.
+    pub fn pool_idle_timeout(mut self, timeout: Duration) -> Self {
+        self.pool_idle_timeout = Some(timeout);
+        self
+    }
+
+    /// Maximum idle connections kept per host.
+    pub fn pool_max_idle_per_host(mut self, max: usize) -> Self {
+        self.pool_max_idle_per_host = Some(max);
+        self
+    }
+
+    /// `SO_KEEPALIVE` duration for all sockets.
+    pub fn tcp_keepalive(mut self, duration: Duration) -> Self {
+        self.tcp_keepalive = Some(duration);
+        self
+    }
+
+    /// `SO_KEEPALIVE` probe interval.
+    pub fn tcp_keepalive_interval(mut self, interval: Duration) -> Self {
+        self.tcp_keepalive_interval = Some(interval);
+        self
+    }
+
+    /// `SO_KEEPALIVE` probe retry count.
+    pub fn tcp_keepalive_retries(mut self, retries: u32) -> Self {
+        self.tcp_keepalive_retries = Some(retries);
+        self
+    }
+
+    /// `TCP_NODELAY` on sockets (reqwest default: on).
+    pub fn tcp_nodelay(mut self, enabled: bool) -> Self {
+        self.tcp_nodelay = Some(enabled);
+        self
+    }
+
+    /// HTTP/2 keep-alive ping interval.
+    pub fn http2_keep_alive_interval(mut self, interval: Duration) -> Self {
+        self.http2_keep_alive_interval = Some(interval);
+        self
+    }
+
+    /// How long to wait for a keep-alive ping acknowledgement.
+    pub fn http2_keep_alive_timeout(mut self, timeout: Duration) -> Self {
+        self.http2_keep_alive_timeout = Some(timeout);
+        self
+    }
+
+    /// Whether HTTP/2 keep-alive applies while the connection is idle.
+    pub fn http2_keep_alive_while_idle(mut self, enabled: bool) -> Self {
+        self.http2_keep_alive_while_idle = Some(enabled);
+        self
+    }
+
+    /// Protocol selection (HTTP/1 only, HTTP/2 prior knowledge, or auto).
+    pub fn http_version(mut self, version: HttpVersion) -> Self {
+        self.http_version = Some(version);
+        self
+    }
+
+    /// Redirect cap; `0` disables redirects entirely (reqwest default: 10).
+    pub fn max_redirects(mut self, max: u32) -> Self {
+        self.max_redirects = Some(max);
+        self
+    }
+
+    /// Whether reqwest sets the `Referer` header automatically (default on).
+    pub fn referer(mut self, enabled: bool) -> Self {
+        self.referer = Some(enabled);
+        self
+    }
+
+    /// reqwest's own protocol-retry policy (programmatic escape hatch; the
+    /// framework retry loop stays the config surface, ADR-0026 §5).
+    pub fn retry(mut self, policy: reqwest::retry::Builder) -> Self {
+        self.retry_policy = Some(policy);
+        self
+    }
+
     pub fn user_agent(mut self, ua: impl Into<String>) -> Self {
         self.user_agent = Some(ua.into());
         self
@@ -323,6 +440,54 @@ impl BootHttpClientBuilder {
         }
         if let Some(t) = self.connect_timeout {
             client = client.connect_timeout(t);
+        }
+        if let Some(t) = self.read_timeout {
+            client = client.read_timeout(t);
+        }
+        if let Some(t) = self.pool_idle_timeout {
+            client = client.pool_idle_timeout(t);
+        }
+        if let Some(n) = self.pool_max_idle_per_host {
+            client = client.pool_max_idle_per_host(n);
+        }
+        if let Some(t) = self.tcp_keepalive {
+            client = client.tcp_keepalive(t);
+        }
+        if let Some(t) = self.tcp_keepalive_interval {
+            client = client.tcp_keepalive_interval(t);
+        }
+        if let Some(n) = self.tcp_keepalive_retries {
+            client = client.tcp_keepalive_retries(n);
+        }
+        if let Some(on) = self.tcp_nodelay {
+            client = client.tcp_nodelay(on);
+        }
+        if let Some(t) = self.http2_keep_alive_interval {
+            client = client.http2_keep_alive_interval(t);
+        }
+        if let Some(t) = self.http2_keep_alive_timeout {
+            client = client.http2_keep_alive_timeout(t);
+        }
+        if let Some(on) = self.http2_keep_alive_while_idle {
+            client = client.http2_keep_alive_while_idle(on);
+        }
+        match self.http_version.unwrap_or_default() {
+            HttpVersion::Http1 => client = client.http1_only(),
+            HttpVersion::Http2 => client = client.http2_prior_knowledge(),
+            HttpVersion::Auto => {}
+        }
+        if let Some(n) = self.max_redirects {
+            client = client.redirect(if n == 0 {
+                reqwest::redirect::Policy::none()
+            } else {
+                reqwest::redirect::Policy::limited(n as usize)
+            });
+        }
+        if let Some(on) = self.referer {
+            client = client.referer(on);
+        }
+        if let Some(policy) = self.retry_policy {
+            client = client.retry(policy);
         }
         if let Some(ua) = self.user_agent {
             client = client.user_agent(ua);
@@ -413,6 +578,13 @@ impl<'a> Outbound<'a> {
     /// Escape hatch: the underlying reqwest builder (see the type docs).
     pub fn into_builder(self) -> RequestBuilder {
         self.builder
+    }
+
+    /// Per-call deadline, overriding the client default for this request
+    /// (reqwest `RequestBuilder::timeout`; ADR-0026 §7). Useful when one call
+    /// must fit inside a shorter inbound deadline (ADR-0025).
+    pub fn timeout(self, timeout: Duration) -> Self {
+        Self::new(self.client, self.builder.timeout(timeout))
     }
 }
 

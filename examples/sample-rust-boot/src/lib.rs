@@ -51,6 +51,9 @@ pub fn pin_registrations() {
     health::pin();
     bootstrap::pin();
     service::pin();
+    // The http-client starter's module + `HttpConfig` descriptor live in an
+    // autoconfigure CGU the linker may otherwise drop (LLD-02 §2.4).
+    rust_boot_framework::autoconfigure::http_client_anchor();
 }
 
 /// The sample's merged configuration: `application.yml` beside this crate,

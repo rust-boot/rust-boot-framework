@@ -35,12 +35,18 @@ below is a grouping, not a reservation. Two rules keep the set small:
 |---|---|---|---|---|
 | Web hardening defaults | `0023` (written) | Phase 1: `SecurityHeadersLayer` + CORS policy | Complements ADR-0005 (web substrate) and ADR-0012 (secure defaults) | Before merging the already-shipped Phase 1 code |
 | Security audit event contract | `0024` (written) | Phase 1: structured audit events | Uses ADR-0006 context ids and ADR-0013 redaction discipline | Together with the web-hardening ADR |
-| OIDC relying-party login | new, `0025` | Phase 2: discovery, code + PKCE, state/nonce, logout, session/OIDC auto-configuration | Builds on ADR-0022; clarifies HLD-01 N5 | When OIDC design starts |
+| OIDC relying-party login | new, `0027` | Phase 2: discovery, code + PKCE, state/nonce, logout, session/OIDC auto-configuration | Builds on ADR-0022; clarifies HLD-01 N5 | When OIDC design starts |
 | Session store persistence | **amend `0022`** (preferred) or new ADR | Phase 2: SQLx/SeaORM store | `0022 §1` already owns the `SessionStore` seam | Only if a store ships in-tree; app-provided stores need no ADR |
-| Multi-scheme authentication | new, `0026` | Phase 3: `CompositeAuthenticator` + `ApiKeyAuthenticator` | Extends ADR-0020 (`Authenticator` seam), ADR-0019 (`register_dyn`), ADR-0013 (hashed keys are secrets) | When the chain is designed |
+| Multi-scheme authentication | new, `0028` | Phase 3: `CompositeAuthenticator` + `ApiKeyAuthenticator` | Extends ADR-0020 (`Authenticator` seam), ADR-0019 (`register_dyn`), ADR-0013 (hashed keys are secrets) | When the chain is designed |
 | Multi-issuer JWT | **amend `0020`** | Phase 3: per-issuer key sources | Changes ADR-0020's "exactly one key source" constraint | With the implementation |
-| Remote token strategies | new, `0027` | Phase 4: introspection (RFC 7662) + DPoP (RFC 9449) | Uses ADR-0006 HTTP client, ADR-0013 secrets, ADR-0020 token shape | When either lands |
-| Resource-level authorization | new, `0028` | Phase 4: typed `ResourceAuthorizer` (BOLA) | Builds on ADR-0020; closes LLD-06's open row; HLD-01 N6 cross-ref | When row/entity guards are designed |
+| Remote token strategies | new, `0029` | Phase 4: introspection (RFC 7662) + DPoP (RFC 9449) | Uses ADR-0006 HTTP client, ADR-0013 secrets, ADR-0020 token shape | When either lands |
+| Resource-level authorization | new, `0030` | Phase 4: typed `ResourceAuthorizer` (BOLA) | Builds on ADR-0020; closes LLD-06's open row; HLD-01 N6 cross-ref | When row/entity guards are designed |
+
+> **Renumbered 2026-12-23:** ADR-0025 (incoming request deadline) and ADR-0026
+> (named HTTP clients) were written first, so the provisional numbers in this
+> table shifted by two: OIDC `0027`, multi-scheme `0028`, remote token
+> strategies `0029`, resource-level authorization `0030`. They remain
+> provisional until written.
 
 Rationale for the groupings:
 

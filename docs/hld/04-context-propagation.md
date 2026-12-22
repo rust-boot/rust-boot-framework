@@ -154,6 +154,35 @@ injects correlation-id + authorized bearer + W3C trace headers before executing.
 - Auth forwarding prefers **token exchange** over raw bearer where configured;
   forwarding the original token is an explicit, allow-listed choice.
 
+**Transport configuration and named clients (ADR-0026, accepted 2026-12-23).**
+`http-client.*` is the single configuration surface for the outbound transport:
+total / connect / read timeouts, pool idle timeout and size, TCP keep-alive
+(duration, interval, retries), `TCP_NODELAY`, HTTP/2 keep-alive, protocol
+selection (`auto|http1|http2`), redirect policy, referer, user agent, and the
+framework retry loop. `http-client.clients.<name>.*` defines named clients that
+inherit every unset field from the top level:
+
+```yaml
+http-client:
+  timeout-ms: 5000
+  clients:
+    payments: { timeout-ms: 1500 }
+    inventory: { timeout-ms: 4000 }
+```
+
+Because the DI container is TypeId-keyed (ADR-0008), the named clients are one
+`HttpClients` registry component (`clients.get("payments")`), not several
+`BootHttpClient` beans; the default `BootHttpClient` remains a separate leaf.
+TLS trust material, client identity, proxies and default headers stay
+programmatic.
+
+**Deadline budget.** The inbound request deadline (`server.request-timeout-ms`,
+ADR-0025) must exceed the worst-case downstream budget plus handler overhead:
+the sum of sequential downstream timeouts, or the maximum when calls run
+concurrently. Example: a 50 s request deadline with a 5 s and a 40 s sequential
+call leaves 5 s of headroom. A client timeout should never exceed the inbound
+deadline it serves.
+
 ---
 
 ## 7. Messaging & background jobs

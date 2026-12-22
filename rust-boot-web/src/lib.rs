@@ -27,6 +27,7 @@ mod problem;
 mod router;
 mod security_headers;
 mod state;
+mod timeout;
 
 pub use context_layer::{ContextLayer, ContextService};
 pub use cors::{CorsConfig, CONFIG_PREFIX as CORS_CONFIG_PREFIX};
@@ -46,6 +47,9 @@ pub use security_headers::{
     CONFIG_PREFIX as SECURITY_HEADERS_CONFIG_PREFIX, DEFAULT_CSP, DEFAULT_HSTS_MAX_AGE_SECS,
 };
 pub use state::AppState;
+pub use timeout::{
+    RequestTimeoutLayer, RequestTimeoutService, ServerConfig, CONFIG_PREFIX as SERVER_CONFIG_PREFIX,
+};
 
 /// The `#[controller]` attribute macro (from `rust-boot-macros`), re-exported so
 /// app crates that depend only on `rust-boot-web` (or the umbrella `web`

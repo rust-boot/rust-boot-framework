@@ -15,7 +15,7 @@ rust-boot-core = { workspace = true }
 rust-boot-http-client = { workspace = true, optional = true }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["net"] }
+tokio = { workspace = true, features = ["net", "time"] }
 axum = { workspace = true }
 
 [features]

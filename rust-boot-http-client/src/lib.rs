@@ -23,10 +23,14 @@
 
 mod carrier;
 mod client;
+mod clients;
+mod config;
 mod error;
 mod token;
 
 pub use carrier::HeaderMapCarrier;
-pub use client::{BootHttpClient, BootHttpClientBuilder, Outbound};
+pub use client::{BootHttpClient, BootHttpClientBuilder, HttpVersion, Outbound};
+pub use clients::HttpClients;
+pub use config::HttpClientSettings;
 pub use error::ClientError;
 pub use token::{TokenError, TokenExchanger};

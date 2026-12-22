@@ -272,6 +272,33 @@ async fn cors_preflight_uses_the_configured_policy() {
     );
 }
 
+// ---- request deadline + named clients (ADR-0025/0026) ---------------------
+
+#[tokio::test]
+async fn http_client_and_server_deadline_bind_from_application_yml() {
+    let ctx = sample_rust_boot::started_context_with(
+        sample_rust_boot::config_overlaying(
+            "[app.database]\nurl = \"sqlite::memory:\"\n[data]\nmigrate_on_start = false",
+        ),
+        Some(authenticator()),
+    )
+    .await;
+
+    // Named clients become ONE registry component; `downstream-jwt` comes
+    // from application.yml and inherits the top-level settings.
+    let clients = ctx
+        .get::<rust_boot_http_client::HttpClients>()
+        .expect("named registry registered from application.yml");
+    assert!(clients.get("downstream-jwt").is_some(), "{clients:?}");
+
+    // And the framework web deadline is read from the same file.
+    let server = rust_boot_web::ServerConfig::from_config(ctx.config()).unwrap();
+    assert_eq!(
+        server.request_timeout(),
+        Some(std::time::Duration::from_millis(50_000))
+    );
+}
+
 #[tokio::test]
 async fn cors_does_not_allow_unknown_origins() {
     let server = app().await;

@@ -79,6 +79,11 @@ pub enum AppError {
     #[error("upstream dependency failed: {reason}")]
     Upstream { reason: String },
 
+    /// 504 — the request did not finish within `server.request-timeout-ms`
+    /// (ADR-0025).
+    #[error("request timed out")]
+    Timeout,
+
     /// 500 — opaque internal failure. The `anyhow` chain is logged, never
     /// exposed (HLD-03 §2.1; ADR-0013 no-secret-leak discipline).
     #[error("internal error")]
@@ -95,6 +100,7 @@ impl AppError {
             AppError::Unauthorized => StatusCode::UNAUTHORIZED,
             AppError::Forbidden => StatusCode::FORBIDDEN,
             AppError::Upstream { .. } => StatusCode::BAD_GATEWAY,
+            AppError::Timeout => StatusCode::GATEWAY_TIMEOUT,
             AppError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -156,6 +162,16 @@ impl AppError {
                 title: "Bad Gateway",
                 status,
                 detail: Some(reason.clone()),
+                instance: None,
+                errors: None,
+            },
+            AppError::Timeout => ProblemDetail {
+                // The deadline is infrastructure policy, not a handler bug:
+                // fixed detail, no internal state (ADR-0025).
+                kind: "https://rust-boot.dev/errors/timeout",
+                title: "Gateway Timeout",
+                status,
+                detail: Some("the request exceeded the server deadline".into()),
                 instance: None,
                 errors: None,
             },

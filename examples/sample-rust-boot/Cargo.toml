@@ -14,6 +14,7 @@ rust-boot-framework = { workspace = true, features = [
     "web",
     "actuator",
     "security-jwt-jwks",
+    "http-client",
 ] }
 rust-boot-core = { workspace = true }
 rust-boot-web = { workspace = true }

@@ -49,6 +49,18 @@ observability:
 http-client:
   # Outbound request timeout, milliseconds (auto-configured BootHttpClient).
   timeout_ms: 5000
+  # Named clients (ADR-0026): each entry inherits every unset field from the
+  # top level and is reachable at runtime via `HttpClients::get("<name>")`.
+  # `payments` gets a tighter deadline than the 5 s default.
+  clients:
+    payments:
+      timeout-ms: 1500
+
+server:
+  # Inbound request deadline (ADR-0025), milliseconds. Absent or 0 = none.
+  # Budget rule: it must exceed the worst-case downstream time (5 s + 1.5 s
+  # here, or the max when calls run concurrently) plus handler overhead.
+  request_timeout_ms: 50000
 
 context:
   propagation:
