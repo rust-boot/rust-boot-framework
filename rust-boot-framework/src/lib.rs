@@ -74,6 +74,10 @@
 //! | `data` *(default)* | `rust-boot-data` (`DataAccess`, `TxState`, `CrudRepo`, `Migrator`) | <https://docs.rs/rust-boot-data> |
 //! | `actuator` | `rust-boot-actuator` + `observability` (`/health`, `/info`, `/metrics`, `/env`, `/components`) | <https://docs.rs/rust-boot-actuator> |
 //! | `messaging` | `rust-boot-messaging` (`MessageHeaders`, `LoopbackBus`) | <https://docs.rs/rust-boot-messaging> |
+//! | `cache` | `rust-boot-cache` + cache auto-configuration (in-memory by default) | <https://docs.rs/rust-boot-cache> |
+//! | `cache-moka` | `cache` + Moka in-memory provider | <https://docs.rs/rust-boot-cache> |
+//! | `cache-redis` | `cache` + Redis provider | <https://docs.rs/rust-boot-cache> |
+//! | `cache-valkey` | `cache` + Valkey provider | <https://docs.rs/rust-boot-cache> |
 //! | `test` | `rust-boot-test` (`TestApp`, `mockall`, graph pruning) | <https://docs.rs/rust-boot-test> |
 //! | `test-web` | `test` + `web` + `rust-boot-test/web` (`TestServer`, `web_slice`) | <https://docs.rs/rust-boot-test> |
 //! | `experimental-transactional` | Reserved for future `#[transactional]` macro support (currently a no-op) | — |
@@ -141,6 +145,10 @@ pub use rust_boot_autoconfigure as autoconfigure;
 #[cfg(feature = "http-client")]
 #[doc(hidden)]
 pub static AUTOCONFIGURE_HTTP_CLIENT: fn() = rust_boot_autoconfigure::http_client_anchor;
+
+#[cfg(feature = "cache")]
+#[doc(hidden)]
+pub static AUTOCONFIGURE_CACHE: fn() = rust_boot_autoconfigure::cache_anchor;
 
 /// Common imports for application code.
 ///

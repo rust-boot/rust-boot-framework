@@ -1,0 +1,45 @@
+[package]
+name = "rust-boot-cache"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/rust-boot-cache"
+description = "Cache abstraction (Cache/CacheManager) with simple, Moka, Redis and Valkey providers (ADR-0028)."
+
+[dependencies]
+async-trait = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+secrecy = { workspace = true }
+
+rust-boot-core = { workspace = true }
+
+# Provider backends (one Cargo feature each, ADR-0028).
+moka = { workspace = true, optional = true }
+redis = { workspace = true, optional = true }
+valkey-glide = { workspace = true, optional = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["time"] }
+serde = { workspace = true }
+
+[features]
+default = ["simple"]
+# The dependency-free in-memory provider (the default).
+simple = []
+# High-performance in-memory provider backed by Moka.
+moka = ["dep:moka"]
+# Redis provider backed by the maintained `redis` (redis-rs) crate.
+redis = ["dep:redis"]
+# Valkey provider backed by the official `valkey-glide` client.
+valkey = ["dep:valkey-glide"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

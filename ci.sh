@@ -61,7 +61,7 @@ PUBLISHABLE=(
   rust-boot-framework rust-boot-core rust-boot-macros rust-boot-autoconfigure
   rust-boot-web rust-boot-http-client rust-boot-security rust-boot-observability
   rust-boot-data rust-boot-data-seaorm rust-boot-data-sqlx rust-boot-actuator
-  rust-boot-messaging rust-boot-test
+  rust-boot-messaging rust-boot-cache rust-boot-test
 )
 
 # ---------------------------------------------------------------- quality gate
@@ -107,6 +107,10 @@ MATRIX=(
   "-p rust-boot-framework --features http-client"
   "-p rust-boot-framework --features actuator"
   "-p rust-boot-framework --features messaging"
+  "-p rust-boot-framework --features cache"
+  "-p rust-boot-framework --features cache-moka,cache-redis,cache-valkey"
+  "-p rust-boot-cache --all-features"
+  "-p rust-boot-autoconfigure --features cache"
   "-p rust-boot-framework --features test"
   "-p rust-boot-framework --features test-web"
   "-p rust-boot-framework --features security-jwt"
@@ -127,7 +131,7 @@ done
 [ "$FAILED" = "0" ] && note "${#MATRIX[@]} feature combinations check clean"
 
 step "harness tests under their own features (not just via unification)"
-for t in "-p rust-boot-test --features web" "-p rust-boot-messaging" "-p rust-boot-autoconfigure --features http-client" "-p rust-boot-security --features jwt-jwks"; do
+for t in "-p rust-boot-test --features web" "-p rust-boot-messaging" "-p rust-boot-autoconfigure --features http-client" "-p rust-boot-security --features jwt-jwks" "-p rust-boot-cache --all-features" "-p rust-boot-autoconfigure --features cache"; do
   # shellcheck disable=SC2086
   if ! cargo test -q $t; then
     fail "cargo test $t"

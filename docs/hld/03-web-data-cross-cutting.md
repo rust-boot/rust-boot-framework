@@ -296,6 +296,43 @@ what a compile-time world can honestly answer:
 See `02-core-abstractions.md` §5.2: signal → stop accepting → drain (bounded timeout) →
 `Lifecycle::stop()` reverse order → drop singletons.
 
+### 5.4 Caching (rust-boot-cache, ADR-0028)
+
+Caching is a cross-cutting capability, not a web or data detail: the boundary
+lives in its own crate and is consumed by any layer.
+
+```rust
+// rust-boot-cache
+let caches = ctx.get_dyn::<dyn CacheManager + Send + Sync>()?;
+let users = caches.cache("users");                  // created on demand, namespaced
+
+let user: User = users.get_or_load("42", || async { repo.find(42).await })
+    .await?;                                       // serde-backed; cache errors fall through
+```
+
+The shape mirrors Spring Boot's cache support with the ADR-0001 translation:
+
+| Spring Boot | rust-boot |
+|---|---|
+| `spring-boot-starter-cache` | umbrella feature `cache` (a starter is a feature group) |
+| `Cache` / `CacheManager` | object-safe async traits in `rust-boot-cache` |
+| `spring.cache.type=simple\|caffeine\|redis\|none` | `cache.type=simple\|moka\|redis\|valkey\|none` + Cargo provider features |
+| `spring.cache.cache-names` | `cache.cache-names` (eager names; others are created on demand) |
+| `@ConditionalOnMissingBean(CacheManager)` | `AutoConfigureModuleDescriptor` back-off on `dyn CacheManager` |
+| `@Cacheable`/`@CachePut`/`@CacheEvict` | **deferred** — no runtime proxies (HLD-01 N1/N2); the programmatic seam ships first |
+
+Provider choice is two-dimensional on purpose: the Cargo feature decides
+*which backends exist in the binary* (compile time, ADR-0001), `cache.type`
+decides *which one is active* (runtime). A configured type whose feature is
+not compiled in is a startup error, never a silent downgrade. The default
+`simple` provider is dependency-free; `moka`, `redis` and `valkey` are opt-in.
+
+Remote providers (`redis`, `valkey`) construct their client synchronously and
+connect lazily on first use, because `AppContext::build()` is sync and a cache
+outage must not prevent startup; `warm_up()` is the opt-in fail-fast hook.
+Keys are namespaced `<prefix>:<cache-name>:<key>` and `clear()` is
+namespace-scoped (`SCAN` + `DEL`), never a server-wide flush.
+
 ---
 
 ## 6. Testing

@@ -17,3 +17,8 @@
 pub mod http_client;
 #[cfg(feature = "http-client")]
 pub use http_client::{http_client_anchor, HttpConfig};
+
+#[cfg(feature = "cache")]
+pub mod cache;
+#[cfg(feature = "cache")]
+pub use cache::cache_anchor;

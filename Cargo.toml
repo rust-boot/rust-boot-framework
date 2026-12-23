@@ -21,6 +21,7 @@ members = [
     "rust-boot-data-diesel",
     "rust-boot-actuator",
     "rust-boot-messaging",
+    "rust-boot-cache",
     "rust-boot-test",
     "examples/hello-world",
     "examples/web-demo",
@@ -102,6 +103,12 @@ subtle = "2"
 jsonwebtoken = { version = "12", default-features = false, features = ["use_pem", "rust_crypto"] }
 base64 = "0.22"
 
+# ---- caching (ADR-0028) ----
+# The default provider is dependency-free; these are opt-in per Cargo feature.
+moka = { version = "0.12", default-features = false, features = ["future"] }
+redis = { version = "1.8", default-features = false, features = ["tokio-comp", "connection-manager"] }
+valkey-glide = "0.10"
+
 # ---- misc ----
 thiserror = "2"
 anyhow = "1"
@@ -130,4 +137,5 @@ rust-boot-data-seaorm = { path = "rust-boot-data-seaorm", version = "0.3.0" }
 rust-boot-data-sqlx = { path = "rust-boot-data-sqlx", version = "0.3.0" }
 rust-boot-actuator = { path = "rust-boot-actuator", version = "0.3.0" }
 rust-boot-messaging = { path = "rust-boot-messaging", version = "0.3.0" }
+rust-boot-cache = { path = "rust-boot-cache", version = "0.3.0" }
 rust-boot-test = { path = "rust-boot-test", version = "0.3.0" }

@@ -901,7 +901,7 @@ Source of truth: `docs/plans/security-enhancement-issue-7.md` (phased ledger +
 logical ADR map). Phase 1 is complete; the remaining requirements, in dependency
 order. ADR numbers are provisional until written.
 
-- [ ] **OIDC RP login flow** (ADR-0028): discovery, code + PKCE, state/nonce,
+- [ ] **OIDC RP login flow** (ADR next free; cache took 0028): discovery, code + PKCE, state/nonce,
       logout, and the session/OIDC auto-configuration module. `LLD-09` stays the
       home until it lands; split `LLD-10` afterwards.
 - [ ] **Session store persistence** (amend ADR-0022, or a new ADR if shipped
@@ -1075,6 +1075,6 @@ reason, not tolerated).
    `application.yml` before `init`. Tests: parser units, scoped-subscriber
    render, strict-config binding.
 7. **Security track (issue #7):** Phase 1 shipped (sessions/CSRF ADR-0022, web
-   hardening ADR-0023, audit ADR-0024). Next is Phase 2 OIDC (ADR-0028); run the
+   hardening ADR-0023, audit ADR-0024). Next is Phase 2 OIDC (next free ADR; 0028 is caching); run the
    full `./ci.sh` before merging. Ledger + ADR map:
    `docs/plans/security-enhancement-issue-7.md`.

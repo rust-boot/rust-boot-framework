@@ -104,9 +104,11 @@ pub fn autoconfigure_module_descriptors() -> Vec<&'static AutoConfigureModuleDes
 }
 
 /// Convenience for module authors: a `Dependency` condition entry from a
-/// concrete type (typed name for diagnostics).
+/// concrete type (typed name for diagnostics). `?Sized` so trait objects
+/// (`dyn SomeTrait + Send + Sync`) are nameable, matching
+/// [`Dependency::of`](crate::Dependency::of).
 #[must_use]
-pub const fn condition<T: 'static>() -> Dependency {
+pub const fn condition<T: 'static + ?Sized>() -> Dependency {
     Dependency::of::<T>()
 }
 
