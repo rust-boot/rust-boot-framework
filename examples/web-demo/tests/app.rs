@@ -295,11 +295,11 @@ async fn env_redacts_key_patterns_and_url_userinfo() {
     assert_eq!(v["data"]["migrate_on_start"], true, "{v}");
     // snake_case here because http-client is a #[config] struct (aliases cover it);
     // the policy tree below needs kebab — see the note in application.yml.
-    assert_eq!(v["http-client"]["timeout_ms"], 5000, "{v}");
+    assert_eq!(v["http-client"]["settings"]["timeout_ms"], 5000, "{v}");
     // ADR-0025/0026: the file's server deadline and named client are visible.
     assert_eq!(v["server"]["request_timeout_ms"], 50000, "{v}");
     assert_eq!(
-        v["http-client"]["clients"]["payments"]["timeout-ms"], 1500,
+        v["http-client"]["clients"]["payments"]["settings"]["timeout-ms"], 1500,
         "{v}"
     );
     assert_eq!(v["app"]["greeting"], "hello from application.yml", "{v}");

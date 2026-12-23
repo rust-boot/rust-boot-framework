@@ -21,7 +21,7 @@ use std::sync::Arc;
 use rust_boot_core::{
     condition, AutoConfigureModuleDescriptor, Config, ContextBuilder, ContextConfig, ContextError,
 };
-use rust_boot_http_client::{BootHttpClient, HttpClientSettings, HttpClients};
+use rust_boot_http_client::{BootHttpClient, HttpClient, HttpClientSettings, HttpClients};
 
 /// The `http-client.*` config subtree (bound as a component alongside the
 /// autoconfigure module — the umbrella pattern). `None` fields defer to
@@ -36,7 +36,10 @@ use rust_boot_http_client::{BootHttpClient, HttpClientSettings, HttpClients};
 #[derive(Debug, Clone, Default, serde::Deserialize)]
 #[serde(default)]
 pub struct HttpConfig {
-    /// End-to-end request timeout in milliseconds.
+    /// Transport defaults for every client (canonical shape, ADR-0026).
+    /// Per-field values here override the legacy flat fields below.
+    pub settings: HttpClientSettings,
+    /// End-to-end request timeout in milliseconds (legacy flat spelling).
     pub timeout_ms: Option<u64>,
     /// Connection-establishment timeout in milliseconds.
     pub connect_timeout_ms: Option<u64>,
@@ -72,16 +75,43 @@ pub struct HttpConfig {
     pub max_retries: Option<u32>,
     /// First retry delay in milliseconds.
     pub retry_base_delay_ms: Option<u64>,
-    /// Named clients; each inherits every unset field from the top level.
-    pub clients: BTreeMap<String, HttpClientSettings>,
+    /// Named clients; each inherits every unset transport field from the top
+    /// level and carries its own base URL / TLS material.
+    pub clients: BTreeMap<String, NamedClientConfig>,
+}
+
+/// One `http-client.clients.<name>` entry (ADR-0027).
+///
+/// `base-url` lets callers write `client.get("/api/messages")`. TLS material
+/// is referenced by **file path only** (never inline PEM, never
+/// `danger-accept-invalid-certs`): the files are read and parsed at startup, so
+/// a missing or invalid certificate is a startup error.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct NamedClientConfig {
+    /// Base URL joined with relative request paths.
+    #[serde(alias = "base-url")]
+    pub base_url: Option<String>,
+    /// PEM client certificate (mTLS), paired with `client-key`.
+    #[serde(alias = "client-cert")]
+    pub client_cert: Option<String>,
+    /// PEM private key for `client-cert`.
+    #[serde(alias = "client-key")]
+    pub client_key: Option<String>,
+    /// PEM CA certificate / trust anchor for the downstream server.
+    #[serde(alias = "ca-cert")]
+    pub ca_cert: Option<String>,
+    /// Transport attributes, inheriting the top-level defaults.
+    pub settings: HttpClientSettings,
 }
 
 impl HttpConfig {
-    /// The top-level fields as a [`HttpClientSettings`] (the default client's
-    /// settings and the inheritance base for named clients).
+    /// The effective defaults: the legacy flat fields as the base, with the
+    /// nested `settings:` block overriding per field. Named clients inherit
+    /// this result.
     #[must_use]
     pub fn default_settings(&self) -> HttpClientSettings {
-        HttpClientSettings {
+        let flat = HttpClientSettings {
             timeout_ms: self.timeout_ms,
             connect_timeout_ms: self.connect_timeout_ms,
             read_timeout_ms: self.read_timeout_ms,
@@ -100,7 +130,8 @@ impl HttpConfig {
             user_agent: self.user_agent.clone(),
             max_retries: self.max_retries,
             retry_base_delay_ms: self.retry_base_delay_ms,
-        }
+        };
+        self.settings.merged_over(&flat)
     }
 }
 
@@ -140,6 +171,23 @@ fn register_default_client(
     Ok(())
 }
 
+fn read_tls_file(config: &Config, path: &str, what: &str) -> Result<Vec<u8>, ContextError> {
+    // Relative paths in config values resolve beside application.yml, not the
+    // process cwd (Config::dir); Docker passes absolute /certs paths.
+    let candidate = std::path::Path::new(path);
+    let resolved = if candidate.is_absolute() {
+        candidate.to_path_buf()
+    } else {
+        config.dir().join(candidate)
+    };
+    std::fs::read(&resolved).map_err(|e| ContextError::Config {
+        reason: format!(
+            "http-client: cannot read {what} `{}`: {e}",
+            resolved.display()
+        ),
+    })
+}
+
 fn register_named_clients(
     builder: &mut ContextBuilder,
     config: &Config,
@@ -150,13 +198,41 @@ fn register_named_clients(
         return Ok(());
     }
     let defaults = http.default_settings();
-    let clients = http.clients.iter().map(|(name, overrides)| {
-        let settings = overrides.merged_over(&defaults);
-        let client = settings
-            .apply(BootHttpClient::builder().policy(propagation.clone()))
-            .build();
-        (name.clone(), Arc::new(client))
-    });
+    let mut clients = Vec::with_capacity(http.clients.len());
+    for (name, entry) in &http.clients {
+        let settings = entry.settings.merged_over(&defaults);
+        let mut b = settings.apply(BootHttpClient::builder().policy(propagation.clone()));
+        match (&entry.client_cert, &entry.client_key) {
+            (Some(cert), Some(key)) => {
+                let mut pem = read_tls_file(config, cert, "client certificate")?;
+                pem.push(b'\n');
+                pem.extend(read_tls_file(config, key, "client key")?);
+                b = b.identity_pem(&pem).map_err(|e| ContextError::Config {
+                    reason: format!("http-client.clients.{name}: {e}"),
+                })?;
+            }
+            (None, None) => {}
+            _ => {
+                return Err(ContextError::Config {
+                    reason: format!(
+                    "http-client.clients.{name}: client-cert and client-key must be set together"
+                ),
+                })
+            }
+        }
+        if let Some(ca) = &entry.ca_cert {
+            let pem = read_tls_file(config, ca, "CA certificate")?;
+            b = b
+                .add_root_certificate_pem(&pem)
+                .map_err(|e| ContextError::Config {
+                    reason: format!("http-client.clients.{name}: {e}"),
+                })?;
+        }
+        clients.push((
+            name.clone(),
+            HttpClient::new(entry.base_url.clone(), b.build()),
+        ));
+    }
     builder.add(Arc::new(HttpClients::new(clients)));
     Ok(())
 }

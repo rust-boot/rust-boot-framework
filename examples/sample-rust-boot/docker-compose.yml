@@ -27,12 +27,17 @@ services:
       RUST_BOOT_APP__DATABASE__URL: "sqlite:///data/acme.db?mode=rwc"
       RUST_BOOT_APP__SECURITY__ISSUER: "http://localhost:8081/realms/acme"
       RUST_BOOT_APP__SECURITY__JWK_SET_URI: "http://keycloak:8080/realms/acme/protocol/openid-connect/certs"
-      RUST_BOOT_APP__DOWNSTREAM__JWT__BASE_URL: "http://downstream-jwt:8081"
-      RUST_BOOT_APP__DOWNSTREAM__MTLS__BASE_URL: "https://downstream-mtls:8443"
-      RUST_BOOT_APP__DOWNSTREAM__MTLS__CLIENT_CERT: "/certs/client.crt"
-      RUST_BOOT_APP__DOWNSTREAM__MTLS__CLIENT_KEY: "/certs/client.key"
-      RUST_BOOT_APP__DOWNSTREAM__MTLS__CA_CERT: "/certs/ca.crt"
       RUST_BOOT_DATA__MIGRATE_ON_START: "true"
+    # The `http-client` config prefix is hyphenated, which an env var cannot
+    # address (`RUST_BOOT_HTTP_CLIENT__…` lands in a sibling `http_client`
+    # tree — a recorded config gap), so downstream overrides ride as CLI args,
+    # the highest-precedence layer.
+    command:
+      - "--http-client.clients.downstream-jwt.base-url=http://downstream-jwt:8081"
+      - "--http-client.clients.downstream-mtls.base-url=https://downstream-mtls:8443"
+      - "--http-client.clients.downstream-mtls.client-cert=/certs/client.crt"
+      - "--http-client.clients.downstream-mtls.client-key=/certs/client.key"
+      - "--http-client.clients.downstream-mtls.ca-cert=/certs/ca.crt"
     ports:
       - "8085:8080"
     volumes:

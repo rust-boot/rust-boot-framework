@@ -25,7 +25,6 @@ pub struct AppConfig {
     pub server: ServerConfig,
     pub database: DatabaseConfig,
     pub security: SecurityConfig,
-    pub downstream: DownstreamConfig,
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -72,62 +71,6 @@ impl Default for SecurityConfig {
             issuer: "http://localhost:8081/realms/acme".into(),
             jwk_set_uri: "http://localhost:8081/realms/acme/protocol/openid-connect/certs".into(),
         }
-    }
-}
-
-#[derive(Debug, Clone, Default, serde::Deserialize)]
-#[serde(default)]
-pub struct DownstreamConfig {
-    pub jwt: JwtDownstreamConfig,
-    pub mtls: MtlsDownstreamConfig,
-}
-
-#[derive(Debug, Clone, serde::Deserialize)]
-#[serde(default)]
-pub struct JwtDownstreamConfig {
-    pub base_url: String,
-}
-
-impl Default for JwtDownstreamConfig {
-    fn default() -> Self {
-        Self {
-            base_url: "http://localhost:8082".into(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, serde::Deserialize)]
-#[serde(default)]
-pub struct MtlsDownstreamConfig {
-    pub base_url: String,
-    /// PEM client certificate and private key (the Spring sample used the
-    /// equivalent PKCS#12 bundle; rustls takes PEM directly).
-    pub client_cert: String,
-    pub client_key: String,
-    /// Trust anchor for the downstream server certificate.
-    pub ca_cert: String,
-}
-
-impl Default for MtlsDownstreamConfig {
-    fn default() -> Self {
-        Self {
-            base_url: "https://localhost:8443".into(),
-            client_cert: "certs/client.crt".into(),
-            client_key: "certs/client.key".into(),
-            ca_cert: "certs/ca.crt".into(),
-        }
-    }
-}
-
-/// Resolve a certificate path from config: absolute paths are used as-is;
-/// relative paths are anchored at the crate (or the Docker `/app` directory).
-#[must_use]
-pub fn resolve_path(path: &str) -> PathBuf {
-    let path = PathBuf::from(path);
-    if path.is_absolute() {
-        path
-    } else {
-        config_dir().join(path)
     }
 }
 

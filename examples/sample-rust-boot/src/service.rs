@@ -15,7 +15,6 @@ use rust_boot_web::AppError;
 use sea_orm::ActiveValue::{NotSet, Set, Unchanged};
 use sea_orm::{DatabaseConnection, DbErr, EntityTrait};
 
-use crate::downstream::Downstreams;
 use crate::dto::ItemRequest;
 use crate::model::items;
 
@@ -110,25 +109,69 @@ impl ItemService {
 }
 
 pub struct DownstreamService {
-    downstreams: Arc<Downstreams>,
+    clients: Arc<rust_boot_http_client::HttpClients>,
 }
 
 #[component]
 impl DownstreamService {
     #[allow(clippy::new_without_default)]
-    pub fn new(downstreams: Arc<Downstreams>) -> Self {
-        Self { downstreams }
+    pub fn new(clients: Arc<rust_boot_http_client::HttpClients>) -> Self {
+        Self { clients }
     }
 
     #[pre_authorize("hasAnyRole('acme-user', 'acme-admin')")]
     pub async fn call_jwt(&self) -> Result<serde_json::Value, AppError> {
-        self.downstreams.jwt_messages().await
+        call_messages(self.client("downstream-jwt")?, "downstream-jwt").await
     }
 
     #[pre_authorize("hasAnyRole('acme-user', 'acme-admin')")]
     pub async fn call_mtls(&self) -> Result<serde_json::Value, AppError> {
-        self.downstreams.mtls_messages().await
+        call_messages(self.client("downstream-mtls")?, "downstream-mtls").await
     }
+
+    /// A configured downstream client; the registry is populated from
+    /// `http-client.clients.<name>` (base URL, transport, TLS paths).
+    fn client(&self, name: &str) -> Result<rust_boot_http_client::HttpClient, AppError> {
+        self.clients.get(name).ok_or_else(|| {
+            tracing::error!(client = name, "named HTTP client is not configured");
+            AppError::Internal(anyhow::anyhow!(
+                "http-client client `{name}` is not configured"
+            ))
+        })
+    }
+}
+
+/// GET `/api/messages` through a framework client: propagation (correlation,
+/// traceparent, whitelisted attributes, gated bearer) is applied by
+/// `Outbound::send` from the ambient request context.
+async fn call_messages(
+    client: rust_boot_http_client::HttpClient,
+    label: &str,
+) -> Result<serde_json::Value, AppError> {
+    tracing::info!(downstream = label, url = %client.url("/api/messages"), "calling downstream");
+    let response = client.get("/api/messages").send().await.map_err(|e| {
+        tracing::error!(downstream = label, error = %e, "downstream call failed");
+        AppError::Upstream {
+            reason: format!("{label} call failed: {e}"),
+        }
+    })?;
+    if !response.status().is_success() {
+        let status = response.status();
+        tracing::error!(
+            downstream = label,
+            status = status.as_u16(),
+            "downstream returned non-2xx"
+        );
+        return Err(AppError::Upstream {
+            reason: format!("{label} call failed: HTTP {status}"),
+        });
+    }
+    response.json::<serde_json::Value>().await.map_err(|e| {
+        tracing::error!(downstream = label, error = %e, "downstream returned invalid JSON");
+        AppError::Upstream {
+            reason: format!("{label} call failed: invalid JSON: {e}"),
+        }
+    })
 }
 
 /// CGU anchor — see [`crate::pin_registrations`].

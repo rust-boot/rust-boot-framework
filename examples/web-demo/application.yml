@@ -47,14 +47,15 @@ observability:
   # log_pattern: "%d{ISO8601} %-5p [%t] %X{trace_id} - %m%n"
 
 http-client:
-  # Outbound request timeout, milliseconds (auto-configured BootHttpClient).
-  timeout_ms: 5000
-  # Named clients (ADR-0026): each entry inherits every unset field from the
-  # top level and is reachable at runtime via `HttpClients::get("<name>")`.
-  # `payments` gets a tighter deadline than the 5 s default.
+  # Outbound defaults, milliseconds (auto-configured BootHttpClient).
+  settings:
+    timeout_ms: 5000
+  # Named clients (ADR-0026/0027): each entry inherits every unset field from
+  # the defaults above and is reachable via `HttpClients::get("<name>")`.
   clients:
     payments:
-      timeout-ms: 1500
+      settings:
+        timeout-ms: 1500
 
 server:
   # Inbound request deadline (ADR-0025), milliseconds. Absent or 0 = none.

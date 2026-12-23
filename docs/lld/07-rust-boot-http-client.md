@@ -212,43 +212,58 @@ construction and inside the app-provided exchanger; never logged
 
 ---
 
-## 6. Transport configuration & named clients (ADR-0026, implemented 2026-12-23)
+## 6. Transport configuration & named clients (ADR-0026/0027, implemented 2026-12-23)
 
-> Status: implemented (`HttpClientSettings`, the `HttpClients` registry, the
-> extra builder methods and the second autoconfigure module).
+> Status: implemented (`HttpClientSettings`, the `HttpClients`/`HttpClient`
+> registry, the extra builder methods, TLS material from config paths, and the
+> second autoconfigure module).
 
 ### 6.1 Config surface
 
 ```yaml
 http-client:
-  # top level = the default client AND the base for every named client
-  timeout-ms: 5000
-  connect-timeout-ms: 1000
-  read-timeout-ms: 5000
-  pool-idle-timeout-ms: 90000
-  http2-keep-alive-timeout-ms: 10000
-  pool-max-idle-per-host: 32
-  tcp-keepalive-ms: 60000
-  tcp-keepalive-interval-ms: 30000
-  tcp-keepalive-retries: 5
-  tcp-nodelay: true
-  http2-keep-alive-interval-ms: 30000
-  http2-keep-alive-while-idle: true
-  http-version: auto               # auto | http1 | http2
-  max-redirects: 10                # 0 = never follow redirects
-  referer: true
-  user-agent: "my-app/1.0"
-  max-retries: 0
-  retry-base-delay-ms: 100
+  # Defaults for the default client AND every named client. `settings:` is the
+  # canonical shape; the legacy flat spelling (`http-client.timeout-ms`) still
+  # binds as a lower-precedence base (nested wins per field).
+  settings:
+    timeout-ms: 5000
+    connect-timeout-ms: 1000
+    read-timeout-ms: 5000
+    pool-idle-timeout-ms: 90000
+    http2-keep-alive-timeout-ms: 10000
+    pool-max-idle-per-host: 32
+    tcp-keepalive-ms: 60000
+    tcp-keepalive-interval-ms: 30000
+    tcp-keepalive-retries: 5
+    tcp-nodelay: true
+    http2-keep-alive-interval-ms: 30000
+    http2-keep-alive-while-idle: true
+    http-version: auto               # auto | http1 | http2
+    max-redirects: 10                # 0 = never follow redirects
+    referer: true
+    user-agent: "my-app/1.0"
+    max-retries: 0
+    retry-base-delay-ms: 100
   clients:
-    payments: { timeout-ms: 1500, max-retries: 1 }
-    inventory: { timeout-ms: 4000 }
+    payments:
+      base-url: "http://payments.internal:8080"
+      settings: { timeout-ms: 1500, max-retries: 1 }
+    inventory:
+      base-url: "https://inventory.internal"
+      # TLS material is referenced by FILE PATH only, parsed at startup.
+      client-cert: "certs/client.crt"
+      client-key: "certs/client.key"
+      ca-cert: "certs/ca.crt"
+      settings: { timeout-ms: 4000 }
 ```
 
 - Durations are milliseconds; **`0` means "unset"**. Field names are
   snake_case (env: `TIMEOUT_MS`) with kebab-case aliases (YAML/TOML).
-- Named entries override **per field** over the top level
+- Named `settings` override **per field** over the defaults
   (`override.or(base)`); an unset field is inherited, not reset.
+- `client-cert` and `client-key` are configured together; `ca-cert` is
+  independent. Relative paths resolve against [`Config::dir`] (beside
+  `application.yml`), absolute paths are used as-is.
 - `http-version` is one enum because `http1_only` and
   `http2_prior_knowledge` are mutually exclusive.
 
@@ -266,38 +281,78 @@ impl HttpClientSettings {
 }
 
 // rust-boot-http-client/src/clients.rs
+#[derive(Clone)]
+pub struct HttpClient { base_url: Option<String>, client: BootHttpClient }
+
+impl HttpClient {
+    pub fn new(base_url: Option<String>, client: BootHttpClient) -> Self;
+    pub fn base_url(&self) -> Option<&str>;
+    pub fn client(&self) -> &BootHttpClient;
+    /// Absolute URL passes through; otherwise base + path (single slash).
+    pub fn url(&self, path: &str) -> String;
+    pub fn get(&self, path: &str) -> Outbound<'_>;   // + post/put/patch/delete/head
+}
+
 #[derive(Clone, Default)]
-pub struct HttpClients(BTreeMap<String, Arc<BootHttpClient>>);
+pub struct HttpClients(BTreeMap<String, HttpClient>);
 impl HttpClients {
-    pub fn get(&self, name: &str) -> Option<Arc<BootHttpClient>>;
+    pub fn get(&self, name: &str) -> Option<HttpClient>;
     pub fn names(&self) -> impl Iterator<Item = &str>;
-    pub fn iter(&self) -> impl Iterator<Item = (&str, &Arc<BootHttpClient>)>;
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &HttpClient)>;
+}
+
+// rust-boot-http-client/src/client.rs
+pub enum TlsError { Identity(String), Certificate(String) }
+impl BootHttpClientBuilder {
+    pub fn identity_pem(self, pem: &[u8]) -> Result<Self, TlsError>;
+    pub fn add_root_certificate_pem(self, pem: &[u8]) -> Result<Self, TlsError>;
+    pub fn use_rustls_tls(self) -> Self;
+}
+
+// rust-boot-autoconfigure/src/http_client.rs
+pub struct HttpConfig {
+    pub settings: HttpClientSettings,   // canonical defaults
+    /* legacy flat mirrors, merged below `settings` */
+    pub clients: BTreeMap<String, NamedClientConfig>,
+}
+pub struct NamedClientConfig {
+    pub base_url: Option<String>,
+    pub client_cert: Option<String>,
+    pub client_key: Option<String>,
+    pub ca_cert: Option<String>,
+    pub settings: HttpClientSettings,
 }
 ```
 
-`rust-boot-autoconfigure/src/http_client.rs` keeps `HttpConfig` as the
-`#[config(prefix = "http-client", strict)]` struct: the same top-level fields
-plus `clients: BTreeMap<String, HttpClientSettings>`. The duplication is forced
-by serde: `deny_unknown_fields` is incompatible with `#[serde(flatten)]`.
+The mirror fields in `HttpConfig` are forced by serde: `deny_unknown_fields`
+is incompatible with `#[serde(flatten)]`. `default_settings()` merges the
+nested block over the flat ones.
 
 ### 6.3 Registration
 
 | Module | Order | Backs off if | Provides |
 |---|---|---|---|
-| `rust-boot:autoconfigure:http-client` (existing) | 200 | `BootHttpClient` present | the default client from the top-level settings |
-| `rust-boot:autoconfigure:http-client-named` (new) | 201 | `HttpClients` present | the registry, one merged client per `clients.<name>`; registers nothing when the map is empty |
+| `rust-boot:autoconfigure:http-client` (existing) | 200 | `BootHttpClient` present | the default client from the default settings |
+| `rust-boot:autoconfigure:http-client-named` (new) | 201 | `HttpClients` present | the registry, one merged client per `clients.<name>` (base URL + TLS + settings); registers nothing when the map is empty |
 
 `HttpConfig` extraction errors now propagate (`ContextError::Config`) instead
 of `unwrap_or_default()`: a misspelled key aborts startup (ADR-0014) instead of
-silently reverting the whole section.
+silently reverting the whole section. TLS files that are missing, unreadable or
+not valid PEM are startup errors too, naming the path (never the key bytes).
 
-App usage: `Inject<HttpClients>`, then `clients.get("payments")`. The default
+App usage: `Inject<HttpClients>`, then
+`clients.get("payments").unwrap().get("/v1/charge").send().await` — propagation
+runs inside `Outbound::send`, so no app code touches the propagator. The default
 `BootHttpClient` remains a separate TypeId leaf (ADR-0008: no qualifiers).
 
 ### 6.4 Attribute inventory (reqwest 0.12)
 
 **Config-exposed** (the §6.1 keys, plus `max-retries`/`retry-base-delay-ms` on
 the framework retry loop).
+
+**Configurable as file paths only** (named clients; ADR-0027):
+`identity` (`client-cert` + `client-key`), `add_root_certificate` (`ca-cert`).
+The PEM bytes are never config values.
 
 **Programmatic only:**
 
@@ -312,10 +367,10 @@ the framework retry loop).
 | `http09_responses`, HTTP/1 response-parsing toggles | parsing leniency, not transport |
 | `default_headers` | headers belong to the propagation policy (ADR-0006/0012) |
 
-**Never via config** (security / identity): `identity`, root certificates and
-CRLs, `danger_accept_invalid_certs`, `danger_accept_invalid_hostnames`, TLS
-version bounds, `tls_sni`, TLS backend selection; cookie store (not compiled in,
-ADR-0006/0012). `https_only` may be promoted later as a hardening flag.
+**Never via config** (security): `danger_accept_invalid_certs`,
+`danger_accept_invalid_hostnames`, TLS version bounds, `tls_sni`, TLS backend
+selection; cookie store (not compiled in, ADR-0006/0012). `https_only` may be
+promoted later as a hardening flag.
 
 **Platform-gated:** `tcp_user_timeout` (Linux/Android/Fuchsia only) stays out.
 
@@ -351,8 +406,11 @@ second client.
   path is a builder mapping, not asserted end-to-end against a negotiating server).
 - `merged_over` per-field precedence; unknown key rejected; `http-version`
   round-trips.
-- Autoconfigure: `payments` gets its 1500 ms timeout while `inventory`/default
-  inherit 5000 ms; app-registered `HttpClients` backs the named module off;
-  app-registered `BootHttpClient` backs off only the default module; an
-  invalid named-client key aborts startup; empty `clients` ⇒
+- `HttpClient::url` joins base + path (single slash), passes absolute URLs, and
+  leaves a base-less relative path alone.
+- Autoconfigure: named clients get their own base URL; `settings` overrides
+  inherit per field; nested `settings:` beats the legacy flat keys; app-registered
+  `HttpClients` backs the named module off; app-registered `BootHttpClient` backs
+  off only the default module; an invalid named key aborts startup; missing TLS
+  files and `client-cert` without `client-key` abort startup; empty `clients` ⇒
   `ctx.get::<HttpClients>()` is `None`.

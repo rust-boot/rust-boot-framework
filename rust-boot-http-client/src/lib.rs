@@ -29,8 +29,8 @@ mod error;
 mod token;
 
 pub use carrier::HeaderMapCarrier;
-pub use client::{BootHttpClient, BootHttpClientBuilder, HttpVersion, Outbound};
-pub use clients::HttpClients;
+pub use client::{BootHttpClient, BootHttpClientBuilder, HttpVersion, Outbound, TlsError};
+pub use clients::{HttpClient, HttpClients};
 pub use config::HttpClientSettings;
 pub use error::ClientError;
 pub use token::{TokenError, TokenExchanger};

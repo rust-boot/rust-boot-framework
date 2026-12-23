@@ -51,7 +51,7 @@
 > and claim logging is redacted by default with `loggable-claims`/`sensitive-claims`.
 > `KeycloakAuthenticator` and `/api/me` read verified claims instead of re-decoding
 > the token; `serde_json` is now a mandatory dependency of `rust-boot-security`.
-> `cargo test --workspace` passes (262 tests at the time; 408 as of 2026-12-23)
+> `cargo test --workspace` passes (262 tests at the time; 412 as of 2026-12-23)
 > and `./ci.sh --live` is green;
 > `hello-world` and `web-demo` both run end-to-end.
 > **Security enhancement, issue #7 (2026-12-22):** browser sessions + CSRF
@@ -60,12 +60,13 @@
 > audit events (ADR-0024). Phase 1 of the issue is complete; the phased
 > ledger and the logical ADR map for Phase 2+ live in
 > `docs/plans/security-enhancement-issue-7.md`.
-> **Request deadlines & named HTTP clients (2026-12-23, ADR-0025/0026,
+> **Request deadlines & named HTTP clients (2026-12-23, ADR-0025/0026/0027,
 > shipped):** an opt-in inbound deadline
 > (`server.request-timeout-ms` → 504 `problem+json`, cancelling the handler and
 > its downstream calls), the full config-exposed reqwest transport attribute
-> set, and per-downstream clients (`http-client.clients.<name>.*`, inheriting
-> the top-level defaults) reachable through an `HttpClients` registry.
+> set, and per-downstream clients (`http-client.clients.<name>.*`: base URL,
+> transport settings, TLS material by file path) reachable through an
+> `HttpClients` registry that hands out ready-to-call handles.
 
 This document is the working plan. It records what exists, what is half-finished, and the
 ordered path forward. Design sources of truth remain `docs/hld/`, `docs/lld/`, and
@@ -874,13 +875,20 @@ guards** ship; pointcut-style method security remains out of scope.
       referer; `Outbound::timeout` per-call override.
 - [x] **Config model**: `HttpClientSettings` (18 fields, snake_case primary +
       kebab aliases, `deny_unknown_fields`, `0` = unset) with `merged_over` /
-      `apply`; `HttpConfig` keeps its top-level fields and gains
-      `clients: BTreeMap<String, HttpClientSettings>`; extraction errors
+      `apply`; top-level defaults live under `http-client.settings` (the legacy
+      flat spelling still binds as a lower-precedence base); `HttpConfig` gains
+      `clients: BTreeMap<String, NamedClientConfig>`; extraction errors
       propagate instead of `unwrap_or_default`.
-- [x] **Named clients**: `HttpClients` registry component; a second
-      autoconfigure module (`http-client-named`, order 201, backs off on
-      `HttpClients`) registering one merged client per name, nothing when
-      empty.
+- [x] **Named clients** (ADR-0027): each entry is `base-url` + `settings` +
+      optional `client-cert`/`client-key`/`ca-cert` **file paths**, read and
+      parsed at startup (relative paths resolve against `Config::dir()`; a
+      `Config` now carries the directory its files came from). `HttpClients`
+      is one registry component whose `get(name)` returns a `HttpClient` handle
+      (`get/post/…` join the base URL), so app code never hand-plumbs
+      propagation. A second autoconfigure module (`http-client-named`, order
+      201, backs off on `HttpClients`) registers one merged client per name,
+      nothing when empty. `BootHttpClientBuilder` gained
+      `identity_pem`/`add_root_certificate_pem`/`use_rustls_tls`.
 - [x] Tests per LLD-03 §10.5 / LLD-07 §6.7 (504 + problem+json, layer order,
       inheritance, back-off, invalid key, redirect cap, per-request timeout);
       web-demo config exercises a named client and the server deadline.
@@ -893,20 +901,20 @@ Source of truth: `docs/plans/security-enhancement-issue-7.md` (phased ledger +
 logical ADR map). Phase 1 is complete; the remaining requirements, in dependency
 order. ADR numbers are provisional until written.
 
-- [ ] **OIDC RP login flow** (ADR-0027): discovery, code + PKCE, state/nonce,
+- [ ] **OIDC RP login flow** (ADR-0028): discovery, code + PKCE, state/nonce,
       logout, and the session/OIDC auto-configuration module. `LLD-09` stays the
       home until it lands; split `LLD-10` afterwards.
 - [ ] **Session store persistence** (amend ADR-0022, or a new ADR if shipped
       in-tree): SQLx/SeaORM store, table schema/migration hook, atomic `touch`,
       expired-row sweep. The trait stays in `rust-boot-security`.
-- [ ] **Multi-scheme authentication** (ADR-0028): ordered
+- [ ] **Multi-scheme authentication** (ADR-0029): ordered
       `CompositeAuthenticator` chain + `ApiKeyAuthenticator` (constant-time
       hashed keys, `SecretString` config).
 - [ ] **Multi-issuer JWT** (amend ADR-0020): `iss → key source` map replacing
       "exactly one key source".
-- [ ] **Remote token strategies** (ADR-0029): OAuth2 introspection (RFC 7662)
+- [ ] **Remote token strategies** (ADR-0030): OAuth2 introspection (RFC 7662)
       and DPoP (RFC 9449), sharing `BootHttpClient` + secrets + TTL cache.
-- [ ] **Resource-level authorization** (ADR-0030): typed `ResourceAuthorizer`
+- [ ] **Resource-level authorization** (ADR-0031): typed `ResourceAuthorizer`
       (BOLA) via `register_dyn`, no SpEL; closes LLD-06's open row.
 
 ---
@@ -983,7 +991,7 @@ cargo test -p rust-boot-macros --test main_exit   # → the Drop-order lock
 Current expected state: `./ci.sh --live` is green end to end — 12 gates, 19 feature
 combinations checked standalone, the data-starter exclusion negative check, packaging
 metadata, rustdoc, MSRV **1.89 verified**, and the live demo smoke. Workspace tests:
-**408** (2026-12-23, includes the session/CSRF, web-hardening, audit, request-deadline and named-client suites). Libraries *and* test targets are clippy-clean under `-D warnings` (the old
+**412** (2026-12-23, includes the session/CSRF, web-hardening, audit, request-deadline and named-client suites). Libraries *and* test targets are clippy-clean under `-D warnings` (the old
 `new_without_default` noise in `rust-boot-macros` fakes was silenced with a stated
 reason, not tolerated).
 
@@ -1067,6 +1075,6 @@ reason, not tolerated).
    `application.yml` before `init`. Tests: parser units, scoped-subscriber
    render, strict-config binding.
 7. **Security track (issue #7):** Phase 1 shipped (sessions/CSRF ADR-0022, web
-   hardening ADR-0023, audit ADR-0024). Next is Phase 2 OIDC (ADR-0027); run the
+   hardening ADR-0023, audit ADR-0024). Next is Phase 2 OIDC (ADR-0028); run the
    full `./ci.sh` before merging. Ledger + ADR map:
    `docs/plans/security-enhancement-issue-7.md`.

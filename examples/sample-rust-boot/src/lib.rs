@@ -20,7 +20,6 @@ pub mod auth;
 pub mod bootstrap;
 pub mod config;
 pub mod controllers;
-pub mod downstream;
 pub mod dto;
 pub mod health;
 pub mod model;
@@ -38,7 +37,6 @@ use sea_orm::{DatabaseConnection, EntityTrait};
 
 use crate::auth::KeycloakAuthenticator;
 use crate::config::{config_dir, AppConfig};
-use crate::downstream::Downstreams;
 use crate::model::items;
 
 /// Force the linker to load every object file that contributes a `linkme`
@@ -110,21 +108,10 @@ pub async fn builder_with_auth(
     let migrator: Arc<dyn DataMigrator + Send + Sync> = Arc::new(SeaMigrator::<
         model::migration::Migrator,
     >::new(Arc::clone(&db)));
-    // The same `context.propagation.*` policy the web ContextLayer binds:
-    // outbound downstream calls propagate correlation/trace/whitelisted
-    // attributes, and the bearer only where authorization allows the host.
-    let context_config: rust_boot_core::ContextConfig = config
-        .extract_prefix("context")
-        .expect("context.* config binds");
-    let downstreams = Arc::new(
-        Downstreams::new(&app_config.downstream, context_config.propagation)
-            .expect("downstream clients initialize"),
-    );
 
     AppContext::builder()
         .config(config)
         .register(db)
-        .register(downstreams)
         .register(authenticator)
         .register(Arc::new(rust_boot_actuator::AppInfo(serde_json::json!({
             "app": {
