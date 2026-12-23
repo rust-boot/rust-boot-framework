@@ -17,6 +17,12 @@ app:
     # Signing keys are fetched here; in Docker this is the service-network URL
     # while the issuer above stays localhost.
     jwk_set_uri: "http://localhost:8081/realms/acme/protocol/openid-connect/certs"
+    # The token must have been issued to this client (`azp`) and be an access
+    # token (`typ: Bearer`). `aud` is not used for binding: Keycloak access
+    # tokens commonly carry `aud: account` no matter which client requested
+    # them, and ID tokens share the same `azp` and signing key.
+    authorized_party: "acme-web"
+    token_type: "Bearer"
 
 server:
   # Framework web policy, distinct from `app.server.port` above: the inbound

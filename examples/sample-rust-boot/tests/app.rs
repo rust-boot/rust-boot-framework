@@ -24,6 +24,9 @@ fn token(roles: &[&str], username: &str) -> String {
         "preferred_username": username,
         "iss": ISSUER,
         "exp": exp,
+        // The sample binds tokens to its Keycloak client and access-token type.
+        "azp": "acme-web",
+        "typ": "Bearer",
         "scope": "openid profile",
         "realm_access": { "roles": roles },
     });

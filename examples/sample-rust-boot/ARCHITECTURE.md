@@ -272,9 +272,13 @@ does not do crypto itself:
 
 1. It delegates signature/`exp`/`iss` verification to
    `rust_boot_security::jwt::JwtAuthenticator`.
-2. It reads the verifier's `claims` (including Keycloak's nested
+2. It binds the verified token to this service: `azp` must equal the configured
+   client (`acme-web`) and `typ` must be `Bearer`, which rejects ID tokens.
+   `aud` is not checked because Keycloak access tokens commonly carry
+   `aud: account` regardless of the requesting client.
+3. It reads the verifier's `claims` (including Keycloak's nested
    `realm_access.roles`) — no second decode.
-3. It maps `realm_access.roles` into `Role`s, copies the verifier's claims, and
+4. It maps `realm_access.roles` into `Role`s, copies the verifier's claims, and
    builds `Principal::new(subject, roles, authorities).with_claims(claims)`.
 
 This is the extension seam: the framework verifier requires a flat roles claim;

@@ -63,6 +63,14 @@ pub struct SecurityConfig {
     pub issuer: String,
     /// JWKS endpoint used for signature validation.
     pub jwk_set_uri: String,
+    /// Expected `azp` claim: the client the token was issued to. `aud` is not
+    /// a reliable service binding for Keycloak (access tokens commonly carry
+    /// `aud: account`), so the authorized party is checked instead.
+    pub authorized_party: String,
+    /// Expected `typ` claim: `Bearer` for access tokens, `ID` for ID tokens.
+    /// Rejecting anything else keeps an ID token from being replayed as a
+    /// bearer credential.
+    pub token_type: String,
 }
 
 impl Default for SecurityConfig {
@@ -70,6 +78,8 @@ impl Default for SecurityConfig {
         Self {
             issuer: "http://localhost:8081/realms/acme".into(),
             jwk_set_uri: "http://localhost:8081/realms/acme/protocol/openid-connect/certs".into(),
+            authorized_party: "acme-web".into(),
+            token_type: "Bearer".into(),
         }
     }
 }

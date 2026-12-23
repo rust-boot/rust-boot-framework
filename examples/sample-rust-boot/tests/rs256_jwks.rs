@@ -7,6 +7,7 @@
 
 use axum::{routing::get, Router};
 use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
+use rust_boot_security::AuthError;
 use sample_rust_boot::auth::KeycloakAuthenticator;
 use sample_rust_boot::config::SecurityConfig;
 use serde_json::json;
@@ -26,9 +27,9 @@ async fn spawn_jwks_server() -> String {
     format!("http://{addr}")
 }
 
-fn token() -> String {
+fn token_with(azp: Option<&str>, typ: Option<&str>) -> String {
     let exp = chrono::Utc::now().timestamp() + 300;
-    let claims = json!({
+    let mut claims = json!({
         "iss": ISSUER,
         "sub": "621f8db9-52c6-4c28-a7dd-401aac384821",
         "preferred_username": "admin",
@@ -36,11 +37,15 @@ fn token() -> String {
         "exp": exp,
         "iat": exp - 300,
         "aud": "account",
-        "azp": "acme-web",
-        "typ": "Bearer",
         "scope": "openid profile email",
         "realm_access": { "roles": ["acme-admin", "acme-user", "offline_access"] },
     });
+    if let Some(azp) = azp {
+        claims["azp"] = json!(azp);
+    }
+    if let Some(typ) = typ {
+        claims["typ"] = json!(typ);
+    }
     let mut header = Header::new(Algorithm::RS256);
     header.kid = Some("test-key".into());
     encode(
@@ -51,17 +56,26 @@ fn token() -> String {
     .unwrap()
 }
 
+fn token() -> String {
+    token_with(Some("acme-web"), Some("Bearer"))
+}
+
+fn security_config(jwks_url: String) -> SecurityConfig {
+    SecurityConfig {
+        issuer: ISSUER.into(),
+        jwk_set_uri: jwks_url,
+        ..SecurityConfig::default()
+    }
+}
+
 #[tokio::test]
 async fn rs256_token_is_verified_against_a_fetched_jwks() {
     let jwks_url = format!(
         "{}/realms/acme/protocol/openid-connect/certs",
         spawn_jwks_server().await
     );
-    let authenticator = KeycloakAuthenticator::new(&SecurityConfig {
-        issuer: ISSUER.into(),
-        jwk_set_uri: jwks_url,
-    })
-    .expect("verifier builds");
+    let authenticator =
+        KeycloakAuthenticator::new(&security_config(jwks_url)).expect("verifier builds");
 
     let principal = authenticator
         .authenticate_token(&token())
@@ -88,11 +102,7 @@ async fn a_tampered_rs256_token_is_rejected() {
         "{}/realms/acme/protocol/openid-connect/certs",
         spawn_jwks_server().await
     );
-    let authenticator = KeycloakAuthenticator::new(&SecurityConfig {
-        issuer: ISSUER.into(),
-        jwk_set_uri: jwks_url,
-    })
-    .unwrap();
+    let authenticator = KeycloakAuthenticator::new(&security_config(jwks_url)).unwrap();
 
     let mut tampered = token();
     // Flip a payload character (the signature no longer matches).
@@ -107,11 +117,7 @@ async fn an_expired_rs256_token_is_rejected() {
         "{}/realms/acme/protocol/openid-connect/certs",
         spawn_jwks_server().await
     );
-    let authenticator = KeycloakAuthenticator::new(&SecurityConfig {
-        issuer: ISSUER.into(),
-        jwk_set_uri: jwks_url,
-    })
-    .unwrap();
+    let authenticator = KeycloakAuthenticator::new(&security_config(jwks_url)).unwrap();
 
     let claims = json!({
         "iss": ISSUER,
@@ -132,5 +138,52 @@ async fn an_expired_rs256_token_is_rejected() {
         .authenticate_token(&expired)
         .await
         .unwrap_err();
-    assert_eq!(err, rust_boot_security::AuthError::Expired);
+    assert_eq!(err, AuthError::Expired);
+}
+
+#[tokio::test]
+async fn a_token_for_another_client_is_rejected() {
+    let jwks_url = format!(
+        "{}/realms/acme/protocol/openid-connect/certs",
+        spawn_jwks_server().await
+    );
+    let authenticator = KeycloakAuthenticator::new(&security_config(jwks_url)).unwrap();
+
+    let err = authenticator
+        .authenticate_token(&token_with(Some("account-console"), Some("Bearer")))
+        .await
+        .unwrap_err();
+    assert_eq!(err, AuthError::InvalidAudience);
+}
+
+#[tokio::test]
+async fn an_id_token_is_rejected() {
+    let jwks_url = format!(
+        "{}/realms/acme/protocol/openid-connect/certs",
+        spawn_jwks_server().await
+    );
+    let authenticator = KeycloakAuthenticator::new(&security_config(jwks_url)).unwrap();
+
+    // An ID token shares the signing key and `azp` with an access token; only
+    // `typ` tells them apart.
+    let err = authenticator
+        .authenticate_token(&token_with(Some("acme-web"), Some("ID")))
+        .await
+        .unwrap_err();
+    assert_eq!(err, AuthError::InvalidToken);
+}
+
+#[tokio::test]
+async fn a_token_without_azp_is_rejected() {
+    let jwks_url = format!(
+        "{}/realms/acme/protocol/openid-connect/certs",
+        spawn_jwks_server().await
+    );
+    let authenticator = KeycloakAuthenticator::new(&security_config(jwks_url)).unwrap();
+
+    let err = authenticator
+        .authenticate_token(&token_with(None, Some("Bearer")))
+        .await
+        .unwrap_err();
+    assert_eq!(err, AuthError::InvalidAudience);
 }
