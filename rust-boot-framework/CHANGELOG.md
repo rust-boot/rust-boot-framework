@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0](https://github.com/rust-boot/rust-boot-framework/compare/rust-boot-framework-v0.3.0...rust-boot-framework-v0.4.0) - 2026-12-23
+
+### Added
+
+- add browser session cookie authentication, session store, and CSRF protection
+
+### Other
+
+- Merge pull request #15 from rust-boot/feature/7-security-enhancement
+
 ## [0.3.0](https://github.com/rust-boot/rust-boot-framework/compare/rust-boot-framework-v0.2.0...rust-boot-framework-v0.3.0) - 2026-12-21
 
 ### Other

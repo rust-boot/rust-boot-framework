@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0](https://github.com/rust-boot/rust-boot-framework/compare/rust-boot-autoconfigure-v0.3.0...rust-boot-autoconfigure-v0.4.0) - 2026-12-23
+
+### Added
+
+- add ADR-0027 for named downstream clients with TLS material and base URLs
+- add incoming request deadline and named http clients transport config
+
 ## [0.2.0](https://github.com/rust-boot/rust-boot-framework/compare/rust-boot-autoconfigure-v0.1.0...rust-boot-autoconfigure-v0.2.0) - 2026-12-19
 
 ### Other
