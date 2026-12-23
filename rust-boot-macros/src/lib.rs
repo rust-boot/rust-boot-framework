@@ -621,6 +621,413 @@ pub fn pre_authorize(attr: TokenStream, item: TokenStream) -> TokenStream {
 }
 
 // ============================================================================
+// #[cacheable] / #[cache_put] / #[cache_evict] (ADR-0029).
+// ============================================================================
+
+/// Which cache operation an attribute expresses.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CacheKind {
+    Cacheable,
+    Put,
+    Evict,
+}
+
+impl CacheKind {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Cacheable => "cacheable",
+            Self::Put => "cache_put",
+            Self::Evict => "cache_evict",
+        }
+    }
+}
+
+/// Parsed arguments of one cache attribute.
+struct CacheAttr {
+    cache: String,
+    key: Option<syn::Expr>,
+    manager: syn::Expr,
+    ttl_secs: Option<u64>,
+    all_entries: bool,
+}
+
+/// Declarative read-through caching for an async method (ADR-0029).
+///
+/// ```ignore
+/// #[cacheable(cache = "users", key = id, manager = self.caches)]
+/// async fn find(&self, id: u64) -> Result<User, AppError> { /* ... */ }
+/// ```
+///
+/// On a hit the body is skipped and the cached value returned; on a miss the
+/// body runs and its `Ok` value is stored. Cache errors are fail-open (logged,
+/// never returned). The key expression is evaluated before the body and must
+/// implement `Display`.
+///
+/// # Dependency contract
+///
+/// The annotated crate must depend on `rust-boot-cache` and the method must be
+/// `async fn ... -> Result<T, E>` with `T: Serialize + DeserializeOwned`.
+/// Requires `manager = <expr>` derefing to a `CacheManager`.
+///
+/// # Ordering
+///
+/// Place this **above** `#[pre_authorize]`: the guard then wraps the cached
+/// body, so a cache hit can never bypass authorization. Stacked cache
+/// attributes run their post-body steps inner-first (list the invalidation
+/// first, the put second).
+#[proc_macro_attribute]
+pub fn cacheable(attr: TokenStream, item: TokenStream) -> TokenStream {
+    expand_cache_macro(CacheKind::Cacheable, attr.into(), item.into())
+        .unwrap_or_else(|e| e.to_compile_error())
+        .into()
+}
+
+/// Declarative write-through caching: always run the body, store its `Ok`
+/// value (ADR-0029).
+///
+/// ```ignore
+/// #[cache_put(cache = "users", key = id, manager = self.caches)]
+/// async fn update(&self, id: u64, req: Update) -> Result<User, AppError> { /* ... */ }
+/// ```
+///
+/// Same dependency contract, key rules and ordering rules as
+/// [`cacheable`](macro@cacheable).
+#[proc_macro_attribute]
+pub fn cache_put(attr: TokenStream, item: TokenStream) -> TokenStream {
+    expand_cache_macro(CacheKind::Put, attr.into(), item.into())
+        .unwrap_or_else(|e| e.to_compile_error())
+        .into()
+}
+
+/// Declarative cache invalidation: run the body, then evict `key` (or clear
+/// the whole cache with `all_entries = true`) (ADR-0029).
+///
+/// ```ignore
+/// #[cache_evict(cache = "users", key = id, manager = self.caches)]
+/// async fn delete(&self, id: u64) -> Result<(), AppError> { /* ... */ }
+///
+/// #[cache_evict(cache = "users", all_entries = true, manager = self.caches)]
+/// async fn reload(&self) { /* ... */ }
+/// ```
+///
+/// For `Result` returns eviction happens only on `Ok`; for any other return
+/// type it runs after the body returns. `key` is optional with `all_entries`.
+#[proc_macro_attribute]
+pub fn cache_evict(attr: TokenStream, item: TokenStream) -> TokenStream {
+    expand_cache_macro(CacheKind::Evict, attr.into(), item.into())
+        .unwrap_or_else(|e| e.to_compile_error())
+        .into()
+}
+
+fn expand_cache_macro(
+    kind: CacheKind,
+    attr: proc_macro2::TokenStream,
+    item: proc_macro2::TokenStream,
+) -> Result<proc_macro2::TokenStream, Error> {
+    let mut func: ItemFn = syn::parse2(item)?;
+    if func.sig.asyncness.is_none() {
+        return Err(Error::new_spanned(
+            func.sig.fn_token,
+            format!("#[{}] requires an async fn", kind.name()),
+        ));
+    }
+    let attr = parse_cache_attr(attr, kind)?;
+
+    let cache_name = &attr.cache;
+    let manager = &attr.manager;
+    let ttl = match attr.ttl_secs {
+        Some(secs) => quote!(
+            ::std::option::Option::Some(::std::time::Duration::from_secs(#secs))
+        ),
+        None => quote!(::std::option::Option::None),
+    };
+    let original = (*func.block).clone();
+    let cache_expr = quote!((#manager).cache(#cache_name));
+
+    let is_result = matches!(
+        &func.sig.output,
+        ReturnType::Type(_, ty) if type_ends_with(ty, "Result")
+    );
+    if kind != CacheKind::Evict && !is_result {
+        return Err(Error::new_spanned(
+            &func.sig.output,
+            format!(
+                "#[{}] requires `async fn ... -> Result<T, E>` (T: Serialize + DeserializeOwned)",
+                kind.name()
+            ),
+        ));
+    }
+
+    let new_body: syn::Block = match kind {
+        CacheKind::Cacheable => {
+            let key = cache_key_expr(&attr).expect("validated: cacheable requires key");
+            syn::parse_quote!({
+                let __rust_boot_cache = #cache_expr;
+                let __rust_boot_key = #key;
+                if let ::std::option::Option::Some(__rust_boot_hit) =
+                    ::rust_boot_cache::__private::get(&*__rust_boot_cache, &__rust_boot_key)
+                        .await
+                {
+                    return ::std::result::Result::Ok(__rust_boot_hit);
+                }
+                let __rust_boot_result = #original;
+                if let ::std::result::Result::Ok(ref __rust_boot_value) = __rust_boot_result {
+                    ::rust_boot_cache::__private::put(
+                        &*__rust_boot_cache,
+                        &__rust_boot_key,
+                        __rust_boot_value,
+                        #ttl,
+                    )
+                    .await;
+                }
+                __rust_boot_result
+            })
+        }
+        CacheKind::Put => {
+            let key = cache_key_expr(&attr).expect("validated: cache_put requires key");
+            syn::parse_quote!({
+                let __rust_boot_cache = #cache_expr;
+                let __rust_boot_key = #key;
+                let __rust_boot_result = #original;
+                if let ::std::result::Result::Ok(ref __rust_boot_value) = __rust_boot_result {
+                    ::rust_boot_cache::__private::put(
+                        &*__rust_boot_cache,
+                        &__rust_boot_key,
+                        __rust_boot_value,
+                        #ttl,
+                    )
+                    .await;
+                }
+                __rust_boot_result
+            })
+        }
+        CacheKind::Evict => {
+            let key_binding = attr
+                .key
+                .as_ref()
+                .map(|key| quote!(let __rust_boot_key = ::std::format!("{}", #key);));
+            let invalidate = if attr.all_entries {
+                quote!(::rust_boot_cache::__private::clear(&*__rust_boot_cache).await;)
+            } else {
+                quote!(
+                    ::rust_boot_cache::__private::evict(
+                        &*__rust_boot_cache,
+                        &__rust_boot_key,
+                    )
+                    .await;
+                )
+            };
+            if is_result {
+                syn::parse_quote!({
+                    let __rust_boot_cache = #cache_expr;
+                    #key_binding
+                    let __rust_boot_result = #original;
+                    if __rust_boot_result.is_ok() {
+                        #invalidate
+                    }
+                    __rust_boot_result
+                })
+            } else {
+                syn::parse_quote!({
+                    let __rust_boot_cache = #cache_expr;
+                    #key_binding
+                    let __rust_boot_result = #original;
+                    #invalidate
+                    __rust_boot_result
+                })
+            }
+        }
+    };
+    *func.block = new_body;
+    Ok(quote!(#func))
+}
+
+/// `let key = format!("{}", expr);` for the macros that take a key.
+fn cache_key_expr(attr: &CacheAttr) -> Option<proc_macro2::TokenStream> {
+    attr.key
+        .as_ref()
+        .map(|key| quote!(::std::format!("{}", #key)))
+}
+
+/// Whether a type's last path segment is `name` (`Result`, `Option`, …).
+fn type_ends_with(ty: &Type, name: &str) -> bool {
+    matches!(
+        ty,
+        Type::Path(path)
+            if path.path.segments.last().is_some_and(|s| s.ident == name)
+    )
+}
+
+fn parse_cache_attr(attr: proc_macro2::TokenStream, kind: CacheKind) -> Result<CacheAttr, Error> {
+    let metas =
+        syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated.parse2(attr)?;
+    let mut cache = None;
+    let mut key = None;
+    let mut manager = None;
+    let mut ttl_secs = None;
+    let mut all_entries = false;
+
+    for meta in metas {
+        match meta {
+            syn::Meta::NameValue(nv) if nv.path.is_ident("cache") => {
+                let Some(name) = lit_str(&nv.value) else {
+                    return Err(Error::new_spanned(
+                        &nv.value,
+                        "`cache` expects a string literal, e.g. cache = \"users\"",
+                    ));
+                };
+                set_once(&mut cache, name, &nv, "cache")?;
+            }
+            syn::Meta::NameValue(nv) if nv.path.is_ident("key") => {
+                if key.is_some() {
+                    return Err(Error::new_spanned(&nv, "duplicate `key` option"));
+                }
+                key = Some(nv.value);
+            }
+            syn::Meta::NameValue(nv) if nv.path.is_ident("manager") => {
+                if manager.is_some() {
+                    return Err(Error::new_spanned(&nv, "duplicate `manager` option"));
+                }
+                manager = Some(nv.value);
+            }
+            syn::Meta::NameValue(nv) if nv.path.is_ident("ttl_secs") => {
+                let Some(secs) = lit_u64(&nv.value) else {
+                    return Err(Error::new_spanned(
+                        &nv.value,
+                        "`ttl_secs` expects an integer literal",
+                    ));
+                };
+                set_once(&mut ttl_secs, secs, &nv, "ttl_secs")?;
+            }
+            syn::Meta::NameValue(nv)
+                if nv.path.is_ident("all_entries") || nv.path.is_ident("allEntries") =>
+            {
+                let Some(flag) = lit_bool(&nv.value) else {
+                    return Err(Error::new_spanned(
+                        &nv.value,
+                        "`all_entries` expects `true` or `false`",
+                    ));
+                };
+                all_entries = flag;
+            }
+            syn::Meta::Path(path)
+                if path.is_ident("all_entries") || path.is_ident("allEntries") =>
+            {
+                all_entries = true;
+            }
+            other => {
+                return Err(Error::new_spanned(
+                    other,
+                    format!(
+                        "unknown #[{}] option; expected cache = \"…\", key = …, \
+                         manager = …, ttl_secs = …, all_entries",
+                        kind.name()
+                    ),
+                ));
+            }
+        }
+    }
+
+    let cache = cache.ok_or_else(|| {
+        Error::new(
+            proc_macro2::Span::call_site(),
+            format!("#[{}] requires `cache = \"name\"`", kind.name()),
+        )
+    })?;
+    let manager = manager.ok_or_else(|| {
+        Error::new(
+            proc_macro2::Span::call_site(),
+            format!(
+                "#[{}] requires `manager = <expr>` (an expression derefing to a CacheManager)",
+                kind.name()
+            ),
+        )
+    })?;
+
+    if kind == CacheKind::Evict {
+        if !all_entries && key.is_none() {
+            return Err(Error::new(
+                proc_macro2::Span::call_site(),
+                "#[cache_evict] requires `key = <expr>` or `all_entries = true`",
+            ));
+        }
+        if all_entries && key.is_some() {
+            return Err(Error::new(
+                proc_macro2::Span::call_site(),
+                "#[cache_evict]: `all_entries = true` clears the cache; drop `key`",
+            ));
+        }
+    } else {
+        if key.is_none() {
+            return Err(Error::new(
+                proc_macro2::Span::call_site(),
+                format!("#[{}] requires `key = <expr>`", kind.name()),
+            ));
+        }
+        if all_entries {
+            return Err(Error::new(
+                proc_macro2::Span::call_site(),
+                format!("#[{}] does not support `all_entries`", kind.name()),
+            ));
+        }
+    }
+
+    Ok(CacheAttr {
+        cache,
+        key,
+        manager,
+        ttl_secs,
+        all_entries,
+    })
+}
+
+fn set_once<T>(
+    slot: &mut Option<T>,
+    value: T,
+    spanned: &impl ToTokens,
+    name: &str,
+) -> Result<(), Error> {
+    if slot.is_some() {
+        return Err(Error::new_spanned(
+            spanned,
+            format!("duplicate `{name}` option"),
+        ));
+    }
+    *slot = Some(value);
+    Ok(())
+}
+
+fn lit_str(expr: &syn::Expr) -> Option<String> {
+    match expr {
+        syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Str(s),
+            ..
+        }) => Some(s.value()),
+        _ => None,
+    }
+}
+
+fn lit_u64(expr: &syn::Expr) -> Option<u64> {
+    match expr {
+        syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Int(i),
+            ..
+        }) => i.base10_parse().ok(),
+        _ => None,
+    }
+}
+
+fn lit_bool(expr: &syn::Expr) -> Option<bool> {
+    match expr {
+        syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Bool(b),
+            ..
+        }) => Some(b.value),
+        _ => None,
+    }
+}
+
+// ============================================================================
 // #[controller] — HTTP route registration over axum (LLD-03 §1/§2).
 // ============================================================================
 
@@ -1237,5 +1644,120 @@ mod pre_authorize_parse_tests {
 
         let tokens = PreAuthorize::Authenticated.to_tokens().to_string();
         assert!(tokens.contains("Requirement :: Authenticated"), "{tokens}");
+    }
+}
+
+#[cfg(test)]
+mod cache_parse_tests {
+    use super::*;
+    use quote::quote;
+
+    fn parse(ts: proc_macro2::TokenStream, kind: CacheKind) -> Result<CacheAttr, Error> {
+        parse_cache_attr(ts, kind)
+    }
+
+    #[test]
+    fn parses_full_attribute() {
+        let a = parse(
+            quote!(
+                cache = "users",
+                key = id,
+                manager = self.caches,
+                ttl_secs = 60
+            ),
+            CacheKind::Cacheable,
+        )
+        .unwrap();
+        assert_eq!(a.cache, "users");
+        assert!(a.key.is_some());
+        assert_eq!(a.ttl_secs, Some(60));
+        assert!(!a.all_entries);
+    }
+
+    #[test]
+    fn key_accepts_any_expression() {
+        for key in [
+            quote!(isbn),
+            quote!(isbn.raw_number),
+            quote!(some_type::hash(&isbn)),
+            quote!(format!("book:{}", isbn)),
+        ] {
+            let a = parse(
+                quote!(cache = "books", manager = caches, key = #key),
+                CacheKind::Cacheable,
+            )
+            .unwrap();
+            assert!(a.key.is_some(), "{key}");
+        }
+    }
+
+    #[test]
+    fn evict_all_entries_has_no_key() {
+        let a = parse(
+            quote!(cache = "books", manager = caches, all_entries = true),
+            CacheKind::Evict,
+        )
+        .unwrap();
+        assert!(a.all_entries);
+        assert!(a.key.is_none());
+
+        // flag form
+        let a = parse(
+            quote!(cache = "books", manager = caches, all_entries),
+            CacheKind::Evict,
+        )
+        .unwrap();
+        assert!(a.all_entries);
+    }
+
+    #[test]
+    fn cacheable_requires_key() {
+        assert!(parse(quote!(cache = "u", manager = m), CacheKind::Cacheable).is_err());
+    }
+
+    #[test]
+    fn evict_requires_key_or_all_entries() {
+        assert!(parse(quote!(cache = "u", manager = m), CacheKind::Evict).is_err());
+        assert!(
+            parse(
+                quote!(cache = "u", manager = m, all_entries = true, key = id),
+                CacheKind::Evict
+            )
+            .is_err(),
+            "all_entries and key are mutually exclusive"
+        );
+    }
+
+    #[test]
+    fn requires_cache_and_manager() {
+        assert!(parse(quote!(key = id, manager = m), CacheKind::Cacheable).is_err());
+        assert!(parse(quote!(cache = "u", key = id), CacheKind::Cacheable).is_err());
+    }
+
+    #[test]
+    fn duplicate_option_is_rejected() {
+        assert!(parse(
+            quote!(cache = "a", cache = "b", key = id, manager = m),
+            CacheKind::Cacheable
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn unknown_option_is_rejected() {
+        assert!(parse(
+            quote!(cache = "a", key = id, manager = m, bogus = 1),
+            CacheKind::Cacheable
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn all_entries_is_evict_only() {
+        assert!(parse(
+            quote!(cache = "a", key = id, manager = m, all_entries = true),
+            CacheKind::Put
+        )
+        .is_err());
     }
 }

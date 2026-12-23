@@ -134,6 +134,75 @@ async fn user_can_list_and_create_but_not_delete() {
     assert_eq!(missing.status_code(), 404);
 }
 
+// ---- caching (ADR-0028/0029) ------------------------------------------------
+
+#[tokio::test]
+async fn cached_reads_stay_consistent_across_put_and_evict() {
+    let server = app().await;
+    let user = token(&["acme-user"], "demo");
+
+    // Warm the list cache ("all") and the by-id cache.
+    let listed = server.get("/api/items").bearer(&user).send().await;
+    assert_eq!(listed.status_code(), 200);
+    let id = listed.json_value()[0]["id"].as_i64().expect("seeded id");
+    let fetched = server
+        .get(&format!("/api/items/{id}"))
+        .bearer(&user)
+        .send()
+        .await;
+    assert_eq!(fetched.status_code(), 200);
+
+    // update runs `#[cache_put]` for the id and `#[cache_evict]` for "all".
+    let updated = server
+        .put(&format!("/api/items/{id}"))
+        .bearer(&user)
+        .json(&json!({
+            "name": "Cached Widget",
+            "description": "after cache",
+            "quantity": 9
+        }))
+        .send()
+        .await;
+    assert_eq!(updated.status_code(), 200);
+
+    // The by-id read must serve the value cache_put wrote, not the stale one.
+    let again = server
+        .get(&format!("/api/items/{id}"))
+        .bearer(&user)
+        .send()
+        .await;
+    assert_eq!(again.status_code(), 200);
+    assert_eq!(again.json_value()["name"], "Cached Widget");
+
+    // The list view was invalidated and reloads from the database.
+    let listed = server.get("/api/items").bearer(&user).send().await;
+    let row = listed
+        .json_value()
+        .as_array()
+        .expect("array")
+        .iter()
+        .find(|row| row["id"] == id)
+        .cloned()
+        .expect("updated row present");
+    assert_eq!(row["name"], "Cached Widget");
+
+    // Deleting clears the whole namespace: the next read is a DB-backed 404,
+    // not a stale cached model.
+    let admin = token(&["acme-user", "acme-admin"], "admin");
+    let deleted = server
+        .delete(&format!("/api/items/{id}"))
+        .bearer(&admin)
+        .send()
+        .await;
+    assert_eq!(deleted.status_code(), 204);
+    let gone = server
+        .get(&format!("/api/items/{id}"))
+        .bearer(&user)
+        .send()
+        .await;
+    assert_eq!(gone.status_code(), 404);
+}
+
 // ---- validation and error shapes -------------------------------------------
 
 #[tokio::test]

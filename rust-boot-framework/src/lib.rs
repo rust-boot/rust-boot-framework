@@ -128,6 +128,10 @@ pub use rust_boot_core::{
 };
 pub use rust_boot_macros::{component, config, controller, main, pre_authorize};
 
+// Declarative caching (ADR-0029): only meaningful with the cache starter.
+#[cfg(feature = "cache")]
+pub use rust_boot_macros::{cache_evict, cache_put, cacheable};
+
 /// Re-export so macro-generated paths and user code can reach core through the
 /// facade: `rust_boot_framework::core::AppContext`.
 pub use rust_boot_core as core;
@@ -156,6 +160,8 @@ pub static AUTOCONFIGURE_CACHE: fn() = rust_boot_autoconfigure::cache_anchor;
 /// use rust_boot_framework::prelude::*;
 /// ```
 pub mod prelude {
+    #[cfg(feature = "cache")]
+    pub use crate::{cache_evict, cache_put, cacheable};
     pub use crate::{
         component, config, current_context, main, pre_authorize, with_context, AppContext,
         BootTask, Config, ConfigBuilder, ConfigError, Lifecycle, LifecycleError, RequestContext,

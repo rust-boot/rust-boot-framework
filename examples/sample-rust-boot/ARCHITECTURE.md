@@ -113,6 +113,15 @@ autoconfigure modules build them from `http-client.*` (defaults, named clients,
 base URLs, TLS file paths) and register them as the `HttpClients` registry
 component the services inject.
 
+The `cache` starter is the same shape: `cache.*` selects a provider (the
+in-memory `simple` default, or `moka`/`redis`/`valkey` when the matching Cargo
+feature is compiled in) and the autoconfigure module registers one
+`dyn CacheManager` singleton. `ItemService` injects it and uses
+`#[cacheable]` for by-id/list reads, `#[cache_put]` for the updated row, and
+`#[cache_evict]` (key or `all_entries`) on writes. Cache attributes sit
+**above** `#[pre_authorize]`, so the authorization guard wraps the cached body
+and a cache hit can never skip it (ADR-0029).
+
 The important distinction:
 
 - **Discovered by macros**: `#[config]` structs, `#[component]` types,

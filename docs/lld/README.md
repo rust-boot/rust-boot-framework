@@ -69,5 +69,5 @@ one-line rationale) or **provisional** (among reasonable options).
 | `Principal`, `Role`, `RoleError`, `Authenticator`, `AuthError`, `RequireAnyRole`, `RoleSet`, `require_authenticated`, `JwtConfig`, `JwtAuthenticator`, `JwksSource`, `HttpJwksSource` | `09` (ADR-0020) |
 | `Session`, `SessionStore`, `InMemorySessionStore`, `SessionError`, `SessionConfig`, `SessionCookieConfig`, `SessionManager`, `SessionAuthenticator`, `CsrfConfig`, `CsrfGuard`, `CsrfInitError`, `SameSite`, `require_csrf` | `09` §8 (ADR-0022) |
 | `MessageHeaders`, `MessageEnvelope`, `MessageHandler`, `MessageError`, `LoopbackBus`, `publish_headers`, `consume_context` | `08` §4 (note) + increment-12 code |
-| `Cache`, `CacheManager`, `CacheExt`, `CacheError`, `CacheConfig`, `CacheProvider`, `DefaultCacheManager`, `CacheFactory`, `SimpleCache`, `MokaCache`, `RedisCache`, `ValkeyCache`, `NoOpCacheManager` | `10` (ADR-0028) |
+| `Cache`, `CacheManager`, `CacheExt`, `CacheError`, `CacheConfig`, `CacheProvider`, `DefaultCacheManager`, `CacheFactory`, `SimpleCache`, `MokaCache`, `RedisCache`, `ValkeyCache`, `NoOpCacheManager`, `cacheable`, `cache_put`, `cache_evict` | `10` (ADR-0028, ADR-0029) |
 | `TestApp`, `TestServer`, `TestRequest`, `TestResponse`, `test_config`, `isolated_config`, `HarnessError` | increment-12 harness (specified in HLD-03 §6.1; no dedicated LLD) |

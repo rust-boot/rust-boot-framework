@@ -19,6 +19,7 @@ tracing = { workspace = true }
 secrecy = { workspace = true }
 
 rust-boot-core = { workspace = true }
+rust-boot-macros = { workspace = true }
 
 # Provider backends (one Cargo feature each, ADR-0028).
 moka = { workspace = true, optional = true }

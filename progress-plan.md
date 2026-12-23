@@ -1078,3 +1078,12 @@ reason, not tolerated).
    hardening ADR-0023, audit ADR-0024). Next is Phase 2 OIDC (next free ADR; 0028 is caching); run the
    full `./ci.sh` before merging. Ledger + ADR map:
    `docs/plans/security-enhancement-issue-7.md`.
+8. **DONE (2026-12-23) — caching starter (issue #6)** (ADR-0028, ADR-0029,
+   LLD-10): `rust-boot-cache` boundary (`Cache`/`CacheManager`/`CacheExt`) with
+   simple (default), Moka, Redis and Valkey providers selected by `cache.type`
+   plus Cargo provider features; the cache autoconfigure module backs off on an
+   app-registered `dyn CacheManager`; body-rewrite `#[cacheable]`,
+   `#[cache_put]` and `#[cache_evict]` macros (explicit `manager`, key
+   expression, `ttl_secs`, `all_entries`); sample-rust-boot caches item reads
+   and invalidates on writes. Declarative `#[caching]`, metrics and an actuator
+   `/caches` endpoint remain follow-ups.

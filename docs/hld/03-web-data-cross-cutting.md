@@ -333,6 +333,13 @@ outage must not prevent startup; `warm_up()` is the opt-in fail-fast hook.
 Keys are namespaced `<prefix>:<cache-name>:<key>` and `clear()` is
 namespace-scoped (`SCAN` + `DEL`), never a server-wide flush.
 
+The declarative layer (ADR-0029) is a set of body-rewrite macros rather than
+proxies: `#[cacheable]`, `#[cache_put]` and `#[cache_evict]` on async methods
+take an explicit `manager = <expr>` (a DI-injected `CacheManager`), a key
+expression and an optional TTL. Cache failures are fail-open, and cache
+attributes must sit above `#[pre_authorize]` so a cache hit can never skip the
+authorization guard.
+
 ---
 
 ## 6. Testing

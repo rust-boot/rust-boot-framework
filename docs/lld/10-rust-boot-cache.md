@@ -140,6 +140,40 @@ Serialization is `serde_json` (already a workspace dependency). Values from
 other languages stay readable; a JSON codec is the default, not a hard-coded
 requirement at the boundary (raw `get`/`put` remain available).
 
+### 2.2 Declarative macros (ADR-0029)
+
+`rust-boot-macros` exports three body-rewrite attributes, re-exported by this
+crate:
+
+```rust
+#[cacheable(cache = "users", key = id, manager = self.caches)]
+#[cache_put(cache = "users", key = id, manager = self.caches)]
+#[cache_evict(cache = "users", key = id, manager = self.caches)]
+#[cache_evict(cache = "users", all_entries = true, manager = self.caches)]
+```
+
+| Option | Required | Meaning |
+|---|---|---|
+| `cache = "name"` | yes | cache namespace |
+| `manager = <expr>` | yes | derefs to a `CacheManager` (`self.caches`, a parameter, `Inject<…>`) |
+| `key = <expr>` | yes unless `all_entries` | `Display` expression evaluated **before** the body |
+| `ttl_secs = <u64>` | no | per-entry TTL |
+| `all_entries = true` | no (evict only) | `clear()` instead of evicting one key |
+
+Semantics: `#[cacheable]` returns a hit without running the body and stores
+`Ok` values; `#[cache_put]` always runs the body and stores `Ok`; `#[cache_evict]`
+evicts after `Ok` (or after any return for non-`Result` methods). `Err` is
+never cached, and cache failures are logged and ignored (fail-open).
+
+Generated code calls only `::rust_boot_cache::__private::{get,put,evict,clear}`,
+so the annotated crate needs no direct `serde`/`serde_json`/`tracing`
+dependency. The annotated crate must depend on `rust-boot-cache` (the same
+dependency contract `#[pre_authorize]` has with `rust-boot-security`).
+
+Ordering contract: cache attributes go **above** `#[pre_authorize]` (the guard
+then wraps the cached body), and stacked cache attributes run post-body steps
+inner-first (`#[cache_evict]` above `#[cache_put]` leaves the fresh value).
+
 ## 3. Configuration
 
 ```rust
@@ -410,7 +444,7 @@ wrapped, never stringified at the source.
 | `spring.cache.type` | `cache.type` + provider features | shipped |
 | `spring.cache.cache-names` | `cache.cache-names` | shipped |
 | `@ConditionalOnMissingBean(CacheManager)` | autoconfigure back-off | shipped |
-| `@Cacheable` / `@CachePut` / `@CacheEvict` | `CacheExt::get_or_load` + manual `put`/`evict` | programmatic v1; macros deferred (ADR-0028 §6) |
+| `@Cacheable` / `@CachePut` / `@CacheEvict` | `#[cacheable]` / `#[cache_put]` / `#[cache_evict]` body macros (explicit `manager = …`) | shipped v1 (ADR-0029); `#[caching]` container deferred |
 | `CacheManagerCustomizer` | register your own `dyn CacheManager` | covered by back-off |
 | `/actuator/caches` | — | follow-up |
 | `Caffeine` provider | `moka` provider (the Rust Caffeine analogue) | shipped |
@@ -419,9 +453,9 @@ wrapped, never stringified at the source.
 
 ## 10. Follow-ups
 
-1. `#[cacheable]` / `#[cache_put]` / `#[cache_evict]` body macros (needs an
-   ambient-manager decision; ADR-0028 §6).
-2. Per-entry TTL for Moka (`Expiry` policy).
-3. TLS for Redis (rustls feature) and clustered Redis/Valkey.
-4. Cache metrics (hit/miss/eviction) and an actuator `/caches` endpoint.
-5. A `CacheHealthIndicator` for remote providers (ping-based readiness).
+1. `#[caching]` container and `condition`/`unless` predicates (ADR-0029 §5).
+2. Default `manager` via a `CacheAccess` trait or an ambient scope.
+3. Per-entry TTL for Moka (`Expiry` policy).
+4. TLS for Redis (rustls feature) and clustered Redis/Valkey.
+5. Cache metrics (hit/miss/eviction) and an actuator `/caches` endpoint.
+6. A `CacheHealthIndicator` for remote providers (ping-based readiness).
