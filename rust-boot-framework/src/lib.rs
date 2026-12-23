@@ -74,6 +74,10 @@
 //! | `data` *(default)* | `rust-boot-data` (`DataAccess`, `TxState`, `CrudRepo`, `Migrator`) | <https://docs.rs/rust-boot-data> |
 //! | `actuator` | `rust-boot-actuator` + `observability` (`/health`, `/info`, `/metrics`, `/env`, `/components`) | <https://docs.rs/rust-boot-actuator> |
 //! | `messaging` | `rust-boot-messaging` (`MessageHeaders`, `LoopbackBus`) | <https://docs.rs/rust-boot-messaging> |
+//! | `cache` | `rust-boot-cache` + cache auto-configuration (in-memory by default) | <https://docs.rs/rust-boot-cache> |
+//! | `cache-moka` | `cache` + Moka in-memory provider | <https://docs.rs/rust-boot-cache> |
+//! | `cache-redis` | `cache` + Redis provider | <https://docs.rs/rust-boot-cache> |
+//! | `cache-valkey` | `cache` + Valkey provider | <https://docs.rs/rust-boot-cache> |
 //! | `test` | `rust-boot-test` (`TestApp`, `mockall`, graph pruning) | <https://docs.rs/rust-boot-test> |
 //! | `test-web` | `test` + `web` + `rust-boot-test/web` (`TestServer`, `web_slice`) | <https://docs.rs/rust-boot-test> |
 //! | `experimental-transactional` | Reserved for future `#[transactional]` macro support (currently a no-op) | — |
@@ -124,6 +128,10 @@ pub use rust_boot_core::{
 };
 pub use rust_boot_macros::{component, config, controller, main, pre_authorize};
 
+// Declarative caching (ADR-0029): only meaningful with the cache starter.
+#[cfg(feature = "cache")]
+pub use rust_boot_macros::{cache_evict, cache_put, cacheable};
+
 /// Re-export so macro-generated paths and user code can reach core through the
 /// facade: `rust_boot_framework::core::AppContext`.
 pub use rust_boot_core as core;
@@ -142,12 +150,18 @@ pub use rust_boot_autoconfigure as autoconfigure;
 #[doc(hidden)]
 pub static AUTOCONFIGURE_HTTP_CLIENT: fn() = rust_boot_autoconfigure::http_client_anchor;
 
+#[cfg(feature = "cache")]
+#[doc(hidden)]
+pub static AUTOCONFIGURE_CACHE: fn() = rust_boot_autoconfigure::cache_anchor;
+
 /// Common imports for application code.
 ///
 /// ```ignore
 /// use rust_boot_framework::prelude::*;
 /// ```
 pub mod prelude {
+    #[cfg(feature = "cache")]
+    pub use crate::{cache_evict, cache_put, cacheable};
     pub use crate::{
         component, config, current_context, main, pre_authorize, with_context, AppContext,
         BootTask, Config, ConfigBuilder, ConfigError, Lifecycle, LifecycleError, RequestContext,

@@ -13,6 +13,7 @@ description = "Compile-time auto-configuration: conditional/feature wiring, star
 serde = { workspace = true }
 rust-boot-core = { workspace = true }
 rust-boot-http-client = { workspace = true, optional = true }
+rust-boot-cache = { workspace = true, optional = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["net", "time"] }
@@ -30,6 +31,11 @@ data-seaorm = ["data"]
 data-sqlx = ["data"]
 data-diesel = ["data"]
 http-client = ["dep:rust-boot-http-client"]
+# Caching (ADR-0028): `cache` is the boundary; one feature per provider.
+cache = ["dep:rust-boot-cache"]
+cache-moka = ["cache", "rust-boot-cache/moka"]
+cache-redis = ["cache", "rust-boot-cache/redis"]
+cache-valkey = ["cache", "rust-boot-cache/valkey"]
 
 [package.metadata.docs.rs]
 all-features = true

@@ -103,6 +103,17 @@ data:
   # Run the items migration at startup (DbBootstrap lifecycle hook).
   migrate_on_start: true
 
+cache:
+  # The cache starter (ADR-0028): the default simple provider is an in-memory
+  # bounded map. `type` selects a provider at runtime; the Cargo feature
+  # decides which providers exist. The item service uses one namespace for
+  # both by-id entries and the "all" list view.
+  type: simple
+  cache-names: [items]
+  default-ttl-secs: 60
+  simple:
+    max-entries: 1000
+
 observability:
   service_name: sample-rust-boot
   log_format: pattern

@@ -7,7 +7,7 @@
 pub mod items {
     use sea_orm::entity::prelude::*;
 
-    #[derive(Clone, Debug, PartialEq, serde::Serialize, DeriveEntityModel)]
+    #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, DeriveEntityModel)]
     #[sea_orm(table_name = "items")]
     pub struct Model {
         #[sea_orm(primary_key)]

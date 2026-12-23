@@ -71,6 +71,7 @@ rust-boot/
 ├── rust-boot-data-diesel/      # Diesel integration (feature: data-diesel)
 ├── rust-boot-actuator/         # health / metrics / info endpoints (thin layer over observability)
 ├── rust-boot-messaging/        # ContextCarrier message binding + dummy loopback (no broker in v1)
+├── rust-boot-cache/            # Cache/CacheManager boundary + simple/Moka/Redis/Valkey providers
 ├── rust-boot-test/             # test slicing, partial-context harness, mock seams
 └── examples/hello-world/       # canonical sample app (not a published crate)
 ```
@@ -86,6 +87,7 @@ rust-boot/
 | **rust-boot-security** | `SecurityContext` (typed credentials via `SecretString`), auth extractors (`CurrentUser`/`RequireAuth`), and authentication (ADR-0020, ADR-0022): `Principal`, `Authenticator`, `JwtAuthenticator` (`jwt` / `jwt-jwks` features), browser sessions (`SessionStore`/`SessionAuthenticator`/CSRF under `session`), role guards (`RequireAnyRole`). | `rust-boot-core`, `axum`, `http`; optional `jsonwebtoken`, `reqwest`, `uuid`, `subtle` | **Yes** — `security` feature (`security-jwt`, `security-jwt-jwks`, `security-session` for JWT/session) |
 | **rust-boot-observability** | Tracing/logging/OTel integration: per-request spans, correlation-id attachment, redaction. Actuator consumes this. | `tracing`, `tracing-subscriber`, `tracing-opentelemetry`, `opentelemetry`, `rust-boot-core` | **Yes** — `observability` feature |
 | **rust-boot-messaging** | The event-side `ContextCarrier` binding — `MessageHeaders`, envelope/handler contracts, publish/consume propagation rules, and a dummy `LoopbackBus` (increment 12). **No broker in v1**: a real transport needs its own ADR (ADR-0006). | `rust-boot-core` | **Yes** — `messaging` feature |
+| **rust-boot-cache** | Cache abstraction (`Cache`, `CacheManager`, serde `CacheExt`) plus in-memory (`simple`, default), Moka, Redis and Valkey providers; provider is a Cargo feature, `cache.type` selects at runtime (ADR-0028). | `rust-boot-core`, `tokio`, `serde`, `async-trait`; optional `moka`, `redis`, `valkey-glide` | **Yes** — `cache` feature (+ `cache-moka`, `cache-redis`, `cache-valkey`) |
 | **rust-boot-data** | The narrow data-access trait boundary (pool acquisition + executor/tx), the transaction guard type, repository traits, migration glue. **ORM-agnostic.** | `tokio`, `async-trait`, `thiserror` | **Yes** — `data` base (no concrete ORM) |
 | **rust-boot-data-seaorm** | SeaORM integration implementing the data boundary; entity repositories, `.find_with_related`, SeaORM transaction guards. | `sea-orm`, `sqlx` (transitive), `rust-boot-data` | **Yes** — `data-seaorm` |
 | **rust-boot-data-sqlx** | sqlx integration implementing the data boundary; raw/typed SQL repositories, `sqlx::Pool`/`Transaction` adapters. | `sqlx`, `rust-boot-data` | **Yes** — `data-sqlx` |
@@ -117,6 +119,7 @@ flowchart TD
     ddiesel["rust-boot-data-diesel"]
     act["rust-boot-actuator"]
     msg["rust-boot-messaging<br/>(carrier binding, no broker)"]
+    cache["rust-boot-cache<br/>(simple · moka · redis · valkey)"]
     test["rust-boot-test"]
     ex["examples/hello-world"]
 
@@ -125,9 +128,11 @@ flowchart TD
     boot --> web
     boot --> data
     boot --> act
+    boot --> cache
 
     autoconf --> core
     autoconf --> macros
+    autoconf --> cache
 
     core --> macros
 
@@ -153,6 +158,8 @@ flowchart TD
     act --> observ
 
     msg --> core
+
+    cache --> core
 
     test --> core
     test --> web

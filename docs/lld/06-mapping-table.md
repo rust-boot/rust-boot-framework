@@ -92,7 +92,7 @@
 | Connection pooling (HikariCP) | `sqlx`/SeaORM pool (via `DataAccess::Pool`) | full | ADR-0004 |
 | Flyway / Liquibase | `sea-orm-cli` / `sqlx migrate` behind config flag | full | HLD-03 §3.3, lld/04 §4 |
 | Hibernate lazy loading / dirty checking | — explicit/eager loading, N+1 documented | out-of-scope | HLD-01 N3 |
-| Caching (`@Cacheable`/`@CacheEvict`) | `moka` + thin guard wrapper (optional) | partial | analysis-03 priority |
+| Caching (`@Cacheable`/`@CacheEvict`) | `rust-boot-cache`: `Cache`/`CacheManager`/`CacheExt`, simple default + `moka`/`redis`/`valkey` providers | partial (programmatic shipped; annotations deferred) | ADR-0028, lld/10 |
 | `@PersistenceContext` / EntityManager | `DataAccess::begin` + `&mut Tx` | different-paradigm | ADR-0010 |
 
 ## 5. Cross-cutting

@@ -15,8 +15,10 @@ rust-boot-framework = { workspace = true, features = [
     "actuator",
     "security-jwt-jwks",
     "http-client",
+    "cache",
 ] }
 rust-boot-core = { workspace = true }
+rust-boot-cache = { workspace = true }
 rust-boot-web = { workspace = true }
 rust-boot-security = { workspace = true }
 rust-boot-http-client = { workspace = true }

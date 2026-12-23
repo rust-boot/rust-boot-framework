@@ -10,7 +10,8 @@
 use std::sync::Arc;
 
 use chrono::{SecondsFormat, Utc};
-use rust_boot_framework::{component, pre_authorize};
+use rust_boot_cache::CacheManager;
+use rust_boot_framework::{cache_evict, cache_put, cacheable, component, pre_authorize};
 use rust_boot_web::AppError;
 use sea_orm::ActiveValue::{NotSet, Set, Unchanged};
 use sea_orm::{DatabaseConnection, DbErr, EntityTrait};
@@ -25,15 +26,17 @@ fn db_error(context: &'static str, error: DbErr) -> AppError {
 
 pub struct ItemService {
     db: Arc<DatabaseConnection>,
+    caches: Arc<dyn CacheManager + Send + Sync>,
 }
 
 #[component]
 impl ItemService {
     #[allow(clippy::new_without_default)]
-    pub fn new(db: Arc<DatabaseConnection>) -> Self {
-        Self { db }
+    pub fn new(db: Arc<DatabaseConnection>, caches: Arc<dyn CacheManager + Send + Sync>) -> Self {
+        Self { db, caches }
     }
 
+    #[cacheable(cache = "items", key = "all", manager = self.caches)]
     #[pre_authorize("hasAnyRole('acme-user', 'acme-admin')")]
     pub async fn find_all(&self) -> Result<Vec<items::Model>, AppError> {
         items::Entity::find()
@@ -42,11 +45,13 @@ impl ItemService {
             .map_err(|e| db_error("items.list", e))
     }
 
+    #[cacheable(cache = "items", key = id, manager = self.caches)]
     #[pre_authorize("hasAnyRole('acme-user', 'acme-admin')")]
     pub async fn find_by_id(&self, id: i64) -> Result<items::Model, AppError> {
         self.load(id).await
     }
 
+    #[cache_evict(cache = "items", all_entries = true, manager = self.caches)]
     #[pre_authorize("hasAnyRole('acme-user', 'acme-admin')")]
     pub async fn create(&self, request: ItemRequest) -> Result<items::Model, AppError> {
         let inserted = items::Entity::insert(items::ActiveModel {
@@ -67,6 +72,11 @@ impl ItemService {
         self.load(inserted.last_insert_id).await
     }
 
+    // The list entry ("all") is invalidated first; the put then refreshes the
+    // by-id entry. Stacking order is the contract (ADR-0029 §4): post-body
+    // steps run inner-first, so the put must be listed second.
+    #[cache_evict(cache = "items", key = "all", manager = self.caches)]
+    #[cache_put(cache = "items", key = id, manager = self.caches)]
     #[pre_authorize("hasAnyRole('acme-user', 'acme-admin')")]
     pub async fn update(&self, id: i64, request: ItemRequest) -> Result<items::Model, AppError> {
         let existing = self.load(id).await?;
@@ -85,6 +95,7 @@ impl ItemService {
         Ok(updated)
     }
 
+    #[cache_evict(cache = "items", all_entries = true, manager = self.caches)]
     #[pre_authorize("hasRole('acme-admin')")]
     pub async fn delete(&self, id: i64) -> Result<(), AppError> {
         self.load(id).await?;

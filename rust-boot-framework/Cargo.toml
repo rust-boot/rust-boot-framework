@@ -28,6 +28,7 @@ rust-boot-data-seaorm = { workspace = true, optional = true }
 rust-boot-data-sqlx = { workspace = true, optional = true }
 rust-boot-actuator = { workspace = true, optional = true }
 rust-boot-messaging = { workspace = true, optional = true }
+rust-boot-cache = { workspace = true, optional = true }
 rust-boot-test = { workspace = true, optional = true }
 
 [features]
@@ -66,6 +67,11 @@ data-sqlx = [
 data-diesel = ["data", "rust-boot-autoconfigure/data-diesel"]
 actuator = ["dep:rust-boot-actuator", "observability"]
 messaging = ["dep:rust-boot-messaging"]
+# Caching (ADR-0028): the starter feature plus one feature per provider.
+cache = ["dep:rust-boot-cache", "rust-boot-autoconfigure/cache"]
+cache-moka = ["cache", "rust-boot-autoconfigure/cache-moka"]
+cache-redis = ["cache", "rust-boot-autoconfigure/cache-redis"]
+cache-valkey = ["cache", "rust-boot-autoconfigure/cache-valkey"]
 test = ["dep:rust-boot-test"]
 # The harness's web tier (graph slicing + in-process `TestServer`) is opt-in, so
 # a data- or job-only crate can depend on `test` without pulling axum into its

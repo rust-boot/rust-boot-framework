@@ -33,6 +33,7 @@ one-line rationale) or **provisional** (among reasonable options).
 7. **`07-rust-boot-http-client.md`** — `BootHttpClient`, propagation policy evaluation, `ContextCarrier` for `HeaderMap` resolution, token exchange vs. raw bearer.
 8. **`08-rust-boot-observability.md`** — tracing/OTel pipeline, span-field contract, correlation-source resolution, redaction rules, messaging carrier note.
 9. **`09-rust-boot-security.md`** — extraction vs. authentication vs. authorization, `Principal`/`Role`, `Authenticator`/`JwtAuthenticator` (JWT/JWKS), `require_authenticated` + `RequireAnyRole`, 401/403 split (ADR-0020); session cookies/`SessionStore` + CSRF (ADR-0022, §8).
+10. **`10-rust-boot-cache.md`** — `Cache`/`CacheManager`/`CacheExt`, `cache.*` config, simple/Moka/Redis/Valkey/no-op providers, auto-configuration back-off (ADR-0028).
 
 ## One-line summary of each doc
 
@@ -47,6 +48,7 @@ one-line rationale) or **provisional** (among reasonable options).
 | `07-rust-boot-http-client.md` | Outbound client: policy-driven propagation of correlation/auth/trace. |
 | `08-rust-boot-observability.md` | tracing/OTel span contract, correlation resolution, redaction, messaging carrier binding (§4). |
 | `09-rust-boot-security.md` | Authentication in `rust-boot-security`: `Principal`/`Role`, `Authenticator` + `JwtAuthenticator` (JWT/JWKS), session cookies/CSRF, role guards, 401/403 discipline. |
+| `10-rust-boot-cache.md` | Cache boundary + provider matrix (simple/Moka/Redis/Valkey), `cache.*` config, autoconfigure back-off. |
 
 ## Cross-doc type index (canonical definitions)
 
@@ -67,4 +69,5 @@ one-line rationale) or **provisional** (among reasonable options).
 | `Principal`, `Role`, `RoleError`, `Authenticator`, `AuthError`, `RequireAnyRole`, `RoleSet`, `require_authenticated`, `JwtConfig`, `JwtAuthenticator`, `JwksSource`, `HttpJwksSource` | `09` (ADR-0020) |
 | `Session`, `SessionStore`, `InMemorySessionStore`, `SessionError`, `SessionConfig`, `SessionCookieConfig`, `SessionManager`, `SessionAuthenticator`, `CsrfConfig`, `CsrfGuard`, `CsrfInitError`, `SameSite`, `require_csrf` | `09` §8 (ADR-0022) |
 | `MessageHeaders`, `MessageEnvelope`, `MessageHandler`, `MessageError`, `LoopbackBus`, `publish_headers`, `consume_context` | `08` §4 (note) + increment-12 code |
+| `Cache`, `CacheManager`, `CacheExt`, `CacheError`, `CacheConfig`, `CacheProvider`, `DefaultCacheManager`, `CacheFactory`, `SimpleCache`, `MokaCache`, `RedisCache`, `ValkeyCache`, `NoOpCacheManager`, `cacheable`, `cache_put`, `cache_evict` | `10` (ADR-0028, ADR-0029) |
 | `TestApp`, `TestServer`, `TestRequest`, `TestResponse`, `test_config`, `isolated_config`, `HarnessError` | increment-12 harness (specified in HLD-03 §6.1; no dedicated LLD) |
