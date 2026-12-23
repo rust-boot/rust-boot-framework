@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0](https://github.com/rust-boot/rust-boot-framework/compare/rust-boot-core-v0.3.0...rust-boot-core-v0.4.0) - 2026-12-23
+
+### Added
+
+- add cache abstraction crate with pluggable Moka, Redis, Valkey, and in-memory providers
+- add ADR-0027 for named downstream clients with TLS material and base URLs
+
 ## [0.2.0](https://github.com/rust-boot/rust-boot-framework/compare/rust-boot-core-v0.1.0...rust-boot-core-v0.2.0) - 2026-12-19
 
 ### Other
