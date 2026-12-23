@@ -1,6 +1,6 @@
-//! Downstream calls go through the framework propagator, so the whole
-//! `context.propagation` policy applies generically: correlation id, W3C
-//! trace context, whitelisted attributes, and the bearer (only when the
+//! Downstream calls go through the framework `HttpClients` registry, so the
+//! whole `context.propagation` policy applies generically: correlation id,
+//! W3C trace context, whitelisted attributes, and the bearer (only when the
 //! authorization section enables it for the target host).
 
 use std::sync::Arc;
@@ -10,8 +10,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use rust_boot_core::context::{secret_string, RequestContext};
 use rust_boot_core::{with_context, PropagationPolicy};
-use sample_rust_boot::config::{DownstreamConfig, JwtDownstreamConfig, MtlsDownstreamConfig};
-use sample_rust_boot::downstream::Downstreams;
+use rust_boot_http_client::{BootHttpClient, HttpClient};
 use serde_json::Value;
 
 /// A stand-in downstream that echoes the context headers it received.
@@ -39,19 +38,12 @@ async fn spawn_echo() -> String {
     format!("http://{addr}")
 }
 
-async fn downstreams(base_url: &str, propagation: PropagationPolicy) -> Downstreams {
-    Downstreams::new(
-        &DownstreamConfig {
-            jwt: JwtDownstreamConfig {
-                base_url: base_url.into(),
-            },
-            // Constructed but never called; the demo PKI is present in the
-            // crate, so client construction is exercised too.
-            mtls: MtlsDownstreamConfig::default(),
-        },
-        propagation,
+/// The same handle the registry hands out: one client + a base URL.
+fn client(base_url: &str, propagation: PropagationPolicy) -> HttpClient {
+    HttpClient::new(
+        Some(base_url.to_owned()),
+        BootHttpClient::builder().policy(propagation).build(),
     )
-    .expect("downstream clients initialize")
 }
 
 /// The caller's request context: a correlation id, the (already validated)
@@ -77,10 +69,24 @@ fn policy(
     }
 }
 
+async fn call(client: &HttpClient) -> Value {
+    with_context(request_context(), async {
+        client
+            .get("/api/messages")
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap()
+    })
+    .await
+}
+
 #[tokio::test]
 async fn the_whole_context_propagates_generically() {
     let base = spawn_echo().await;
-    let client = downstreams(
+    let client = client(
         &base,
         policy(
             rust_boot_core::AuthorizationPolicy {
@@ -89,13 +95,9 @@ async fn the_whole_context_propagates_generically() {
             },
             &["x-tenant-id"],
         ),
-    )
-    .await;
+    );
 
-    let body: Value = with_context(request_context(), async {
-        client.jwt_messages().await.unwrap()
-    })
-    .await;
+    let body = call(&client).await;
     assert_eq!(body["authorization"], "Bearer tok-123");
     assert_eq!(body["x-correlation-id"], "demo-42");
     assert_eq!(body["x-tenant-id"], "acme");
@@ -104,7 +106,7 @@ async fn the_whole_context_propagates_generically() {
 #[tokio::test]
 async fn bearer_is_dropped_for_a_host_not_in_the_allow_list_but_context_still_flows() {
     let base = spawn_echo().await;
-    let client = downstreams(
+    let client = client(
         &base,
         policy(
             rust_boot_core::AuthorizationPolicy {
@@ -113,13 +115,9 @@ async fn bearer_is_dropped_for_a_host_not_in_the_allow_list_but_context_still_fl
             },
             &[],
         ),
-    )
-    .await;
+    );
 
-    let body: Value = with_context(request_context(), async {
-        client.jwt_messages().await.unwrap()
-    })
-    .await;
+    let body = call(&client).await;
     assert_eq!(body["authorization"], Value::Null);
     assert_eq!(body["x-correlation-id"], "demo-42");
 }
@@ -127,7 +125,7 @@ async fn bearer_is_dropped_for_a_host_not_in_the_allow_list_but_context_still_fl
 #[tokio::test]
 async fn bearer_is_dropped_when_the_policy_is_disabled() {
     let base = spawn_echo().await;
-    let client = downstreams(
+    let client = client(
         &base,
         policy(
             rust_boot_core::AuthorizationPolicy {
@@ -136,29 +134,21 @@ async fn bearer_is_dropped_when_the_policy_is_disabled() {
             },
             &[],
         ),
-    )
-    .await;
+    );
 
-    let body: Value = with_context(request_context(), async {
-        client.jwt_messages().await.unwrap()
-    })
-    .await;
+    let body = call(&client).await;
     assert_eq!(body["authorization"], Value::Null);
 }
 
 #[tokio::test]
 async fn non_whitelisted_attributes_never_leave() {
     let base = spawn_echo().await;
-    let client = downstreams(
+    let client = client(
         &base,
         policy(rust_boot_core::AuthorizationPolicy::default(), &[]),
-    )
-    .await;
+    );
 
-    let body: Value = with_context(request_context(), async {
-        client.jwt_messages().await.unwrap()
-    })
-    .await;
+    let body = call(&client).await;
     assert_eq!(body["x-tenant-id"], Value::Null);
 }
 

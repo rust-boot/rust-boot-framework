@@ -11,6 +11,18 @@ use rust_boot_core::context::{
 use crate::carrier::HeaderMapCarrier;
 use crate::error::ClientError;
 
+/// TLS-material errors from the client builder (startup-time, never
+/// request-time). Messages name the problem, never the key bytes.
+#[derive(Debug, thiserror::Error)]
+pub enum TlsError {
+    /// The client certificate/key PEM could not be parsed.
+    #[error("invalid client identity PEM: {0}")]
+    Identity(String),
+    /// A CA certificate PEM could not be parsed.
+    #[error("invalid CA certificate PEM: {0}")]
+    Certificate(String),
+}
+
 /// A policy-aware outbound HTTP client (a `reqwest::Client` wrapper).
 ///
 /// Cheap to clone (the inner client is pooled/Arc'd). Construct with
@@ -285,6 +297,9 @@ pub struct BootHttpClientBuilder {
     max_redirects: Option<u32>,
     referer: Option<bool>,
     retry_policy: Option<reqwest::retry::Builder>,
+    identity: Option<reqwest::Identity>,
+    root_certificates: Vec<reqwest::Certificate>,
+    use_rustls: bool,
     user_agent: Option<String>,
     max_retries: Option<u32>,
     retry_base_delay: Option<Duration>,
@@ -412,6 +427,31 @@ impl BootHttpClientBuilder {
         self
     }
 
+    /// Client identity for mTLS from a PEM bundle (certificate + private
+    /// key). Implies the rustls backend. Programmatic only: config can point
+    /// at files, but the PEM itself is never a config value (ADR-0027).
+    pub fn identity_pem(mut self, pem: &[u8]) -> Result<Self, TlsError> {
+        let identity =
+            reqwest::Identity::from_pem(pem).map_err(|e| TlsError::Identity(e.to_string()))?;
+        self.identity = Some(identity);
+        self.use_rustls = true;
+        Ok(self)
+    }
+
+    /// Extra trust anchor (CA certificate PEM). Merges with the built-in roots.
+    pub fn add_root_certificate_pem(mut self, pem: &[u8]) -> Result<Self, TlsError> {
+        let cert = reqwest::Certificate::from_pem(pem)
+            .map_err(|e| TlsError::Certificate(e.to_string()))?;
+        self.root_certificates.push(cert);
+        Ok(self)
+    }
+
+    /// Force the rustls TLS backend (needed when an identity is set).
+    pub fn use_rustls_tls(mut self) -> Self {
+        self.use_rustls = true;
+        self
+    }
+
     pub fn user_agent(mut self, ua: impl Into<String>) -> Self {
         self.user_agent = Some(ua.into());
         self
@@ -488,6 +528,15 @@ impl BootHttpClientBuilder {
         }
         if let Some(policy) = self.retry_policy {
             client = client.retry(policy);
+        }
+        if self.use_rustls {
+            client = client.use_rustls_tls();
+        }
+        if let Some(identity) = self.identity {
+            client = client.identity(identity);
+        }
+        for certificate in self.root_certificates {
+            client = client.add_root_certificate(certificate);
         }
         if let Some(ua) = self.user_agent {
             client = client.user_agent(ua);

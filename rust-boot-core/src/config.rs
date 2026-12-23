@@ -70,6 +70,8 @@ pub fn config_component_descriptors() -> Vec<&'static ConfigComponentDescriptor>
 #[derive(Clone, Debug)]
 pub struct Config {
     figment: Figment,
+    /// Directory the file sources were loaded from (`.` by default).
+    dir: PathBuf,
 }
 
 impl Config {
@@ -112,6 +114,16 @@ impl Config {
     /// The underlying figment (for framework crates building providers).
     pub fn figment(&self) -> &Figment {
         &self.figment
+    }
+
+    /// Directory the file sources were loaded from (`.` by default).
+    ///
+    /// Relative *paths in config values* (for example TLS certificate paths)
+    /// resolve against this, so a packaged app reads its files beside
+    /// `application.yml` regardless of the process cwd; absolute paths are
+    /// used as-is.
+    pub fn dir(&self) -> &std::path::Path {
+        &self.dir
     }
 }
 
@@ -284,7 +296,10 @@ impl ConfigBuilder {
             sep: ".",
         });
 
-        Ok(Config { figment: fig })
+        Ok(Config {
+            figment: fig,
+            dir: self.dir,
+        })
     }
 }
 

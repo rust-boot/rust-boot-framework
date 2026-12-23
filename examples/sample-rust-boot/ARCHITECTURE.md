@@ -100,15 +100,18 @@ builder()
       ├─ pin_registrations()       // force linkme object files to be linked
       ├─ SeaOrm::connect(...)      // runtime leaf: the pool
       ├─ SeaMigrator::new(...)     // runtime leaf behind dyn DataMigrator
-      ├─ Downstreams::new(...)     // runtime leaf: reqwest clients + policy
       └─ AppContext::builder()
             .config(config)
             .register(db)
-            .register(downstreams)
             .register(authenticator)
             .register(AppInfo JSON)
             .register_dyn::<dyn DataMigrator + Send + Sync>(migrator)
 ```
+
+The downstream clients are not a hand-written leaf: the `http-client` starter's
+autoconfigure modules build them from `http-client.*` (defaults, named clients,
+base URLs, TLS file paths) and register them as the `HttpClients` registry
+component the services inject.
 
 The important distinction:
 
@@ -231,7 +234,9 @@ impl ItemService {
   the request-local `Principal` (401 if absent) and applies the same
   `Requirement` DSL as a route guard (403 if the grant is missing). It runs for
   every caller, including internal ones that never touch the web layer.
-- `DownstreamService` follows the same pattern around `Arc<Downstreams>`.
+- `DownstreamService` follows the same pattern around `Arc<HttpClients>`: a
+  downstream is `clients.get("downstream-jwt")` → `client.get("/api/messages")`,
+  and propagation runs inside `Outbound::send`.
 
 ### 3.3 Controllers: `src/controllers.rs`
 
@@ -267,9 +272,13 @@ does not do crypto itself:
 
 1. It delegates signature/`exp`/`iss` verification to
    `rust_boot_security::jwt::JwtAuthenticator`.
-2. It reads the verifier's `claims` (including Keycloak's nested
+2. It binds the verified token to this service: `azp` must equal the configured
+   client (`acme-web`) and `typ` must be `Bearer`, which rejects ID tokens.
+   `aud` is not checked because Keycloak access tokens commonly carry
+   `aud: account` regardless of the requesting client.
+3. It reads the verifier's `claims` (including Keycloak's nested
    `realm_access.roles`) — no second decode.
-3. It maps `realm_access.roles` into `Role`s, copies the verifier's claims, and
+4. It maps `realm_access.roles` into `Role`s, copies the verifier's claims, and
    builds `Principal::new(subject, roles, authorities).with_claims(claims)`.
 
 This is the extension seam: the framework verifier requires a flat roles claim;

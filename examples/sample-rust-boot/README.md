@@ -71,6 +71,9 @@ then as `admin` to delete.
 3. `require_authenticated` runs `KeycloakAuthenticator`, which asks rust-boot's
    `JwtAuthenticator` to verify the token **signature against the JWKS endpoint**
    (`/realms/acme/protocol/openid-connect/certs`), the expiry, and the `iss` claim.
+   It then binds the token to this service: `azp` must be `acme-web` and `typ`
+   must be `Bearer` (an ID token is rejected). `aud` is not used for binding
+   because Keycloak access tokens commonly carry `aud: account`.
 4. Keycloak realm roles (`realm_access.roles`) are mapped to the `Principal`'s roles.
 5. `#[pre_authorize]` on the controller route decides whether the call may proceed,
    and the service method re-checks the same grant.
@@ -88,7 +91,7 @@ then as `admin` to delete.
 | Router | `lib.rs` (`app_router`) | every `/api/**` route authenticated (`require_authenticated`) |
 | Controller methods | `controllers.rs` | `#[pre_authorize("isAuthenticated()")]`, `hasAnyRole('acme-user','acme-admin')`, delete `hasRole('acme-admin')` |
 | Service methods | `service.rs` | same role checks, independently enforced on the `Principal` |
-| JWT validation | `auth.rs` | JWKS signature + `exp`/`nbf` + issuer, via `JwtAuthenticator` |
+| JWT validation | `auth.rs` | JWKS signature + `exp`/`nbf` + issuer via `JwtAuthenticator`, then `azp`/`typ` token binding |
 | JWT relay | `downstream.rs` | the framework propagator injects correlation/trace/whitelisted attributes; the bearer only when `context.propagation.authorization` allows the host |
 | mTLS | `downstream.rs` | client cert/key from `certs/`, CA from `certs/ca.crt` |
 
@@ -208,15 +211,20 @@ these certificates outside this demo.**
 
 `application.yml` holds the defaults; every key is overridable through the
 framework's env prefix with `__` nesting (`RUST_BOOT_APP__SECURITY__ISSUER=…`).
+The `http-client` section is the exception: its prefix is hyphenated, which an
+env var cannot address, so compose overrides it with CLI arguments
+(`--http-client.clients.<name>.<key>=…`).
 
 | Variable | Default (compose) | Meaning |
 | --- | --- | --- |
 | `RUST_BOOT_APP__SECURITY__ISSUER` | `http://localhost:8081/realms/acme` | expected `iss` claim |
 | `RUST_BOOT_APP__SECURITY__JWK_SET_URI` | `http://keycloak:8080/realms/...` | JWKS endpoint used for signature validation |
-| `RUST_BOOT_APP__DOWNSTREAM__JWT__BASE_URL` | `http://downstream-jwt:8081` | JWT-only downstream |
-| `RUST_BOOT_APP__DOWNSTREAM__MTLS__BASE_URL` | `https://downstream-mtls:8443` | mTLS downstream |
-| `RUST_BOOT_APP__DOWNSTREAM__MTLS__CLIENT_CERT` / `_KEY` | `/certs/client.crt` / `.key` | client identity |
-| `RUST_BOOT_APP__DOWNSTREAM__MTLS__CA_CERT` | `/certs/ca.crt` | trust anchor for the downstream TLS connection |
+| `RUST_BOOT_APP__SECURITY__AUTHORIZED_PARTY` | `acme-web` | expected `azp` (client the token was issued to) |
+| `RUST_BOOT_APP__SECURITY__TOKEN_TYPE` | `Bearer` | expected `typ`; rejects ID tokens |
+| `--http-client.clients.downstream-jwt.base-url` (CLI) | `http://downstream-jwt:8081` | JWT-only downstream |
+| `--http-client.clients.downstream-mtls.base-url` (CLI) | `https://downstream-mtls:8443` | mTLS downstream |
+| `--http-client.clients.downstream-mtls.client-cert` / `.client-key` (CLI) | `/certs/client.crt` / `.key` | client identity |
+| `--http-client.clients.downstream-mtls.ca-cert` (CLI) | `/certs/ca.crt` | trust anchor for the downstream TLS connection |
 | `RUST_BOOT_APP__DATABASE__URL` | `sqlite:///data/acme.db?mode=rwc` | SQLite location (named volume `acme-rust-data`) |
 | `RUST_BOOT_DATA__MIGRATE_ON_START` | `true` | run the SeaORM migration at startup |
 | `RUST_BOOT_CONTEXT__PROPAGATION__CORRELATION__ENABLED` | `true` | propagate the correlation id to downstreams |

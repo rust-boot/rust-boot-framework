@@ -173,8 +173,10 @@ http-client:
 Because the DI container is TypeId-keyed (ADR-0008), the named clients are one
 `HttpClients` registry component (`clients.get("payments")`), not several
 `BootHttpClient` beans; the default `BootHttpClient` remains a separate leaf.
-TLS trust material, client identity, proxies and default headers stay
-programmatic.
+A named client is a complete downstream descriptor: base URL, transport
+settings, and optional TLS material referenced by file path (ADR-0027).
+Proxies and default headers stay programmatic; config can never disable
+certificate validation.
 
 **Deadline budget.** The inbound request deadline (`server.request-timeout-ms`,
 ADR-0025) must exceed the worst-case downstream budget plus handler overhead:

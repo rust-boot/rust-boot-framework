@@ -8,7 +8,7 @@ implementation note lives *in the ADR itself* and is listed in
 [Divergence log](#divergence-log-amendments--implementation-notes) — an ADR that
 silently drifts from the code is worse than no ADR.
 
-- **26 ADRs**, all accepted, dated 2026-11-21 → 2026-12-23.
+- **27 ADRs**, all accepted, dated 2026-11-21 → 2026-12-23.
 - 5 carry amendments/notes that changed the decision's *shape* (0008, 0016, 0017, 0013, 0020).
 - 1 is accepted-but-unbuilt (0018: the flag exists, the macro is deferred to 6b).
 
@@ -49,6 +49,7 @@ silently drifts from the code is worse than no ADR.
 |---|---|---|---|
 | [0025](0025-incoming-request-deadline.md) | Incoming request deadline: `server.request-timeout-ms` | Opt-in (absent/`0` = none); `RequestTimeoutLayer` inside `ContextLayer`, outside the router; expiry = 504 `problem+json` and the handler future (with its downstream calls) is dropped; no hyper connection timeouts via `axum::serve` | `RequestTimeoutLayer`, `ServerConfig`, `AppError::Timeout` |
 | [0026](0026-named-http-clients-transport-config.md) | Named HTTP clients + configurable transport attributes | `HttpClientSettings` is the single attribute vocabulary; per-field inheritance; named clients live in an `HttpClients` registry because TypeId DI has no qualifiers; TLS trust/danger flags are never config; the framework retry loop is the only retry config surface | `HttpClientSettings`, `HttpClients`, `HttpConfig.clients`, a second autoconfigure module |
+| [0027](0027-named-clients-own-tls-material.md) | Named downstream clients own base URL and TLS material | A named client is `base-url` + `settings` + optional `client-cert`/`client-key`/`ca-cert` **file paths** (parsed at startup, never inline); `HttpClients::get(name)` returns a `HttpClient` handle with verb helpers so app code never hand-plumbs propagation; relative paths resolve against `Config::dir()` | `NamedClientConfig`, `HttpClient`, `BootHttpClientBuilder::{identity_pem,add_root_certificate_pem}`, `Config::dir` |
 
 ### Request context, propagation & security
 
@@ -86,6 +87,7 @@ Recorded in the ADRs; listed here so a reader can see where the code moved on.
 | 0020 | N5 narrowed, not removed: authentication (`Principal`/`Authenticator`/`JwtAuthenticator`) and per-handler role guards ship; pointcut-style method security remains out of scope | 2026-12-13, authentication increment |
 | 0020 | Opt-in request-local principal (`with_principal`) + method-level `#[pre_authorize]` body guard, so service signatures need no `&Principal`; the propagated `SecurityContext` is unchanged | 2026-12-13, sample parity |
 | 0020 | `Principal` carries optional verified `Claims` (session/opaque tokens keep `None`); `sub` is mirrored into the map; claim logging is redacted by default and configurable via `loggable-claims`/`sensitive-claims` | 2026-12-21, claims amendment |
+| 0026 | TLS material is configurable for named clients as **file paths** (`client-cert`/`client-key`/`ca-cert`, parsed at startup); defaults may also be written under `http-client.settings`, with the flat spelling kept as a legacy base | 2026-12-23, ADR-0027 |
 
 ## Status vocabulary
 

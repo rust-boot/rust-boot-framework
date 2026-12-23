@@ -9,7 +9,7 @@
 static ANCHOR: fn() = rust_boot_autoconfigure::http_client_anchor;
 
 use rust_boot_core::{AppContext, Config, ContextError};
-use rust_boot_http_client::{BootHttpClient, ClientError, HttpClients};
+use rust_boot_http_client::{BootHttpClient, ClientError, HttpClient, HttpClients};
 use std::sync::Arc;
 
 fn cfg() -> Config {
@@ -131,8 +131,10 @@ fn cfg_with_clients() -> Config {
             [http-client]
             timeout-ms = 40
             [http-client.clients.payments]
+            base-url = "http://payments.internal"
+            [http-client.clients.payments.settings]
             timeout-ms = 5000
-            [http-client.clients.inventory]
+            [http-client.clients.inventory.settings]
             connect-timeout-ms = 10
             "#,
         )
@@ -179,6 +181,7 @@ async fn named_clients_register_and_inherit_per_field() {
 
     // payments overrides the 40 ms default ⇒ the 300 ms stub succeeds.
     let payments = clients.get("payments").unwrap();
+    assert_eq!(payments.base_url(), Some("http://payments.internal"));
     assert!(payments.get(&base).send().await.is_ok());
 
     // inventory inherits the 40 ms default ⇒ it times out.
@@ -200,8 +203,74 @@ fn unknown_named_client_key_fails_startup() {
 }
 
 #[test]
+fn tls_material_paths_are_validated_at_startup() {
+    // A configured cert/key that cannot be read is a startup error, not a
+    // request-time surprise (ADR-0027).
+    let cfg = Config::builder()
+        .no_process_env()
+        .no_process_args()
+        .toml_str(
+            r#"
+            [http-client.clients.payments]
+            client-cert = "certs/does-not-exist.crt"
+            client-key = "certs/does-not-exist.key"
+            "#,
+        )
+        .build()
+        .unwrap();
+    let err = AppContext::builder().config(cfg).build().unwrap_err();
+    assert!(matches!(err, ContextError::Config { .. }), "{err:?}");
+    assert!(err.to_string().contains("client certificate"), "{err}");
+}
+
+#[test]
+fn client_cert_without_key_is_a_startup_error() {
+    let cfg = Config::builder()
+        .no_process_env()
+        .no_process_args()
+        .toml_str(
+            r#"
+            [http-client.clients.payments]
+            client-cert = "certs/client.crt"
+            "#,
+        )
+        .build()
+        .unwrap();
+    let err = AppContext::builder().config(cfg).build().unwrap_err();
+    assert!(matches!(err, ContextError::Config { .. }), "{err:?}");
+    assert!(err.to_string().contains("must be set together"), "{err}");
+}
+
+#[test]
+fn nested_settings_override_legacy_flat_fields() {
+    let cfg = Config::builder()
+        .no_process_env()
+        .no_process_args()
+        .toml_str(
+            r#"
+            [http-client]
+            timeout-ms = 111
+            user-agent = "flat"
+            [http-client.settings]
+            timeout-ms = 222
+            connect-timeout-ms = 5
+            "#,
+        )
+        .build()
+        .unwrap();
+    let http: rust_boot_autoconfigure::HttpConfig = cfg.extract_prefix("http-client").unwrap();
+    let s = http.default_settings();
+    assert_eq!(s.timeout_ms, Some(222), "settings: wins over the flat key");
+    assert_eq!(s.connect_timeout_ms, Some(5));
+    assert_eq!(s.user_agent.as_deref(), Some("flat"), "flat still binds");
+}
+
+#[test]
 fn app_registered_registry_backs_off_the_named_module() {
-    let own = HttpClients::new([("own".to_owned(), Arc::new(BootHttpClient::new()))]);
+    let own = HttpClients::new([(
+        "own".to_owned(),
+        HttpClient::new(None, BootHttpClient::new()),
+    )]);
     let ctx = AppContext::builder()
         .config(cfg_with_clients())
         .register(Arc::new(own))

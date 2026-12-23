@@ -508,6 +508,11 @@ with `#[component]` names, are startup errors (ADR-0008/0014). Per-module `featu
 gating is deferred to the autoconfigure increment (LLD-02 §2), where the `#[cfg]`-gated
 module itself decides whether the descriptor exists.
 
+`Config` also exposes `dir()` — the directory its file sources were loaded from
+(`.` by default) — so framework code can resolve relative *paths in config
+values* (for example TLS certificate files, ADR-0027) beside `application.yml`
+rather than against the process cwd.
+
 The `#[config]` macro expansion (implemented in `rust-boot-macros`):
 
 ```rust
