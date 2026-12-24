@@ -1,3 +1,5 @@
+#![deny(unsafe_code)]
+
 //! `rust-boot-actuator` — operational endpoints over core's
 //! `HEALTH_INDICATORS` / `COMPONENTS` slices, `AppContext::config()`, and
 //! `rust-boot-observability`'s Prometheus metrics handle.

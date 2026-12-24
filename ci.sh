@@ -17,7 +17,9 @@
 #   with the named message (increment 11 verified it by hand; this makes it a
 #   regression).
 # - `cargo package --list` is used as a metadata linter: it is how a missing
-#   repository/license field gets caught before publish day rather than on it.
+#   repository/license/README field gets caught before publish day rather than on it.
+# - `cargo audit` runs when cargo-audit is installed; the dedicated
+#   `.github/workflows/audit.yml` workflow is the always-on dependency audit.
 # - The MSRV job runs only if that toolchain is installed, and says so loudly
 #   instead of silently passing.
 
@@ -153,13 +155,33 @@ done
 
 # ------------------------------------------------------------------ packaging
 
-step "package metadata (no missing repository/license/documentation fields)"
+step "package metadata (no missing repository/license/documentation/README fields)"
 for c in "${PUBLISHABLE[@]}"; do
-  warn=$(cargo package -p "$c" --list --allow-dirty --no-verify 2>&1 | grep "^warning: manifest" || true)
+  files=$(cargo package -p "$c" --list --allow-dirty --no-verify 2>&1)
+  warn=$(printf '%s\n' "$files" | grep "^warning: manifest" || true)
   if [ -n "$warn" ]; then
     fail "$c: $warn"
   fi
+  # crates.io renders the packaged README as the crate page; without it the
+  # page is bare and the badge block disappears.
+  if ! printf '%s\n' "$files" | grep -qx "README.md"; then
+    fail "$c: README.md is not packaged (crates.io would show no README)"
+  fi
 done
+
+step "dependency security audit (cargo audit)"
+if command -v cargo-audit >/dev/null 2>&1; then
+  CARGO_AUDIT=(cargo-audit)
+elif [ -x "$HOME/.cargo/bin/cargo-audit" ]; then
+  CARGO_AUDIT=("$HOME/.cargo/bin/cargo-audit")
+else
+  CARGO_AUDIT=()
+fi
+if [ "${#CARGO_AUDIT[@]}" -eq 0 ]; then
+  note "cargo-audit not installed — dependency audit UNVERIFIED (install: cargo install cargo-audit)"
+elif ! "${CARGO_AUDIT[@]}" audit; then
+  fail "cargo audit reported vulnerabilities"
+fi
 
 step "license files present (declared MIT OR Apache-2.0)"
 for f in LICENSE-MIT LICENSE-APACHE; do

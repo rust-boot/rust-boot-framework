@@ -9,6 +9,8 @@ repository.workspace = true
 documentation = "https://docs.rs/rust-boot-framework"
 readme = "../README.md"
 description = "Umbrella facade for rust-boot: prelude, #[rust_boot_framework::main], feature taxonomy."
+keywords = ["spring-boot", "framework", "dependency-injection", "web", "autoconfigure"]
+categories = ["web-programming", "development-tools", "config"]
 
 [dependencies]
 rust-boot-core = { workspace = true }

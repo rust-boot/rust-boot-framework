@@ -1,3 +1,5 @@
+#![deny(unsafe_code)]
+
 use proc_macro::TokenStream;
 use quote::{format_ident, quote, ToTokens};
 use syn::parse::Parser;
@@ -205,7 +207,10 @@ fn expand_component(input: ItemImpl, lifecycle: bool) -> Result<proc_macro2::Tok
 
         #lc_fn
 
-        #[allow(non_upper_case_globals)]
+        // `linkme` emits `#[link_section]`, which the `unsafe_code` lint treats
+        // as unsafe usage; allow only that generated attribute so downstream
+        // crates can keep `#![deny(unsafe_code)]`.
+        #[allow(non_upper_case_globals, unsafe_code)]
         #[::rust_boot_core::__private::linkme::distributed_slice(::rust_boot_core::COMPONENTS)]
         #[linkme(crate = ::rust_boot_core::__private::linkme)]
         static #static_ident: &'static ::rust_boot_core::ComponentDescriptor =
@@ -384,7 +389,8 @@ fn expand_config(
             ::std::result::Result::Ok(::std::sync::Arc::new(__rust_boot_value))
         }
 
-        #[allow(non_upper_case_globals)]
+        // See `#[component]`: this allows only linkme's generated `link_section`.
+        #[allow(non_upper_case_globals, unsafe_code)]
         #[::rust_boot_core::__private::linkme::distributed_slice(::rust_boot_core::CONFIG_COMPONENTS)]
         #[linkme(crate = ::rust_boot_core::__private::linkme)]
         static #static_ident: &'static ::rust_boot_core::ConfigComponentDescriptor =
@@ -1534,7 +1540,8 @@ fn expand_controller(
             __rust_boot_router
         }
 
-        #[allow(non_upper_case_globals, missing_docs)]
+        // See `#[component]`: this allows only linkme's generated `link_section`.
+        #[allow(non_upper_case_globals, missing_docs, unsafe_code)]
         #[::rust_boot_web::__private::linkme::distributed_slice(::rust_boot_web::CONTROLLERS)]
         #[linkme(crate = ::rust_boot_web::__private::linkme)]
         static #static_ident: ::rust_boot_web::ControllerDescriptor =

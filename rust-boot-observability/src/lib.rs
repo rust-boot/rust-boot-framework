@@ -1,3 +1,5 @@
+#![deny(unsafe_code)]
+
 //! `rust-boot-observability` — the tracing/logging/OTel pipeline and the
 //! metrics recorder.
 //!

@@ -1,5 +1,13 @@
 # rust-boot
 
+[![crates.io](https://img.shields.io/crates/v/rust-boot-framework.svg)](https://crates.io/crates/rust-boot-framework)
+[![docs.rs](https://img.shields.io/docsrs/rust-boot-framework)](https://docs.rs/rust-boot-framework)
+[![CI](https://github.com/rust-boot/rust-boot-framework/actions/workflows/ci.yml/badge.svg)](https://github.com/rust-boot/rust-boot-framework/actions/workflows/ci.yml)
+[![security audit](https://github.com/rust-boot/rust-boot-framework/actions/workflows/audit.yml/badge.svg)](https://github.com/rust-boot/rust-boot-framework/actions/workflows/audit.yml)
+![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-success.svg)
+![MSRV](https://img.shields.io/badge/MSRV-1.99-blue.svg)
+![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)
+
 A Spring Boot-inspired application framework for Rust — bringing the
 convention-over-configuration, auto-configuration, and batteries-included
 developer experience of Spring Boot to the Rust ecosystem.
@@ -33,7 +41,7 @@ developer experience of Spring Boot to the Rust ecosystem.
 > matrix, rustdoc under `-D warnings`), every error response normalized to `application/problem+json`
 > including axum's own rejections, and `web-demo` split into a library so the
 > demo is regression-tested rather than curl-checked. See
-> [`progress-plan.md`](progress-plan.md)
+> [`progress-plan.md`](https://github.com/rust-boot/rust-boot-framework/blob/main/progress-plan.md)
 > for the live plan and roadmap.
 
 ## Implemented so far
@@ -278,11 +286,11 @@ async fn orders_endpoint_rejects_oversized_qty() {
 
 | Phase | Goal | Location |
 |---|---|---|
-| 1. Analysis | Inventory Spring Boot's building blocks, runtime mechanisms, and what has no direct Rust equivalent | [`docs/analysis/`](docs/analysis/) |
-| 2. HLD | High-level design: crate layout, core abstractions, module boundaries | [`docs/hld/`](docs/hld/) |
-| 3. LLD | Low-level design: per-crate types, traits, and mapping tables | [`docs/lld/`](docs/lld/) |
-| 4. Decisions | Architecture Decision Records | [`docs/decisions/`](docs/decisions/) |
-| 5. Implementation | Cargo workspace, crates, sample apps, CI gates | `rust-boot-*`, `examples/{hello-world,web-demo,sample-rust-boot}/`, [`ci.sh`](ci.sh) |
+| 1. Analysis | Inventory Spring Boot's building blocks, runtime mechanisms, and what has no direct Rust equivalent | [`docs/analysis/`](https://github.com/rust-boot/rust-boot-framework/tree/main/docs/analysis) |
+| 2. HLD | High-level design: crate layout, core abstractions, module boundaries | [`docs/hld/`](https://github.com/rust-boot/rust-boot-framework/tree/main/docs/hld) |
+| 3. LLD | Low-level design: per-crate types, traits, and mapping tables | [`docs/lld/`](https://github.com/rust-boot/rust-boot-framework/tree/main/docs/lld) |
+| 4. Decisions | Architecture Decision Records | [`docs/decisions/`](https://github.com/rust-boot/rust-boot-framework/tree/main/docs/decisions) |
+| 5. Implementation | Cargo workspace, crates, sample apps, CI gates | `rust-boot-*`, `examples/{hello-world,web-demo,sample-rust-boot}/`, [`ci.sh`](https://github.com/rust-boot/rust-boot-framework/blob/main/ci.sh) |
 
 ## Workflow
 
@@ -298,9 +306,9 @@ async fn orders_endpoint_rejects_oversized_qty() {
 
 Dual-licensed under either of
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE)
+- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/rust-boot/rust-boot-framework/blob/main/LICENSE-APACHE)
   or <http://www.apache.org/licenses/LICENSE-2.0>)
-- MIT license ([LICENSE-MIT](LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
+- MIT license ([LICENSE-MIT](https://github.com/rust-boot/rust-boot-framework/blob/main/LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
 
 at your option. SPDX identifier: `MIT OR Apache-2.0`, declared in
 `[workspace.package]` and inherited by every crate in the workspace.

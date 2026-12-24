@@ -1,3 +1,5 @@
+#![deny(unsafe_code)]
+
 //! `rust-boot-http-client` — outbound HTTP with policy-driven context
 //! propagation (ADR-0006 §3/§6, ADR-0012).
 //!

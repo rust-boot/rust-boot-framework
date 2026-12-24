@@ -7,7 +7,10 @@ rust-version.workspace = true
 authors.workspace = true
 repository.workspace = true
 documentation = "https://docs.rs/rust-boot-cache"
+readme = "README.md"
 description = "Cache abstraction (Cache/CacheManager) with simple, Moka, Redis and Valkey providers (ADR-0028)."
+keywords = ["cache", "caching", "moka", "redis", "valkey"]
+categories = ["caching", "asynchronous"]
 
 [dependencies]
 async-trait = { workspace = true }

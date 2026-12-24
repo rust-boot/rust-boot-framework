@@ -1,3 +1,5 @@
+#![deny(unsafe_code)]
+
 //! `rust-boot-core` — the application context, compile-time component registry,
 //! lifecycle, and request-context propagation.
 //!

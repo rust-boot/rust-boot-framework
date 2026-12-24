@@ -447,6 +447,7 @@ pub fn http_client_anchor() {}
 /// `#[auto_configure]` sugar (macro deferred, plan scope call). The
 /// `crate =` redirect keeps linkme off this crate's dependency list,
 /// mirroring exactly what `#[component]` emits (ADR-0007).
+#[allow(unsafe_code)]
 #[::rust_boot_core::__private::linkme::distributed_slice(::rust_boot_core::AUTOCONFIGURE_MODULES)]
 #[linkme(crate = ::rust_boot_core::__private::linkme)]
 static HTTP_CLIENT_MODULE: &AutoConfigureModuleDescriptor = &AutoConfigureModuleDescriptor::new(
@@ -466,6 +467,7 @@ static HTTP_CLIENT_MODULE: &AutoConfigureModuleDescriptor = &AutoConfigureModule
 /// least one named client is configured, and a descriptor cannot express
 /// "maybe". No module consumes it as a capability today; the back-off check
 /// still sees an app-registered registry through the known-type set.
+#[allow(unsafe_code)]
 #[::rust_boot_core::__private::linkme::distributed_slice(::rust_boot_core::AUTOCONFIGURE_MODULES)]
 #[linkme(crate = ::rust_boot_core::__private::linkme)]
 static HTTP_CLIENT_NAMED_MODULE: &AutoConfigureModuleDescriptor =

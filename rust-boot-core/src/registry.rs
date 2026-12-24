@@ -82,6 +82,7 @@ pub struct ComponentDescriptor {
 /// Assembled by the linker from `#[distributed_slice]` registrations emitted by
 /// the macro; read lazily; **order is unspecified** — always go through
 /// [`component_descriptors`] for a deterministic view.
+#[allow(unsafe_code)]
 #[distributed_slice]
 pub static COMPONENTS: [&'static ComponentDescriptor];
 

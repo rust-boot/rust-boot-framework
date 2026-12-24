@@ -141,6 +141,7 @@ pub fn cache_anchor() {}
 
 /// Static registration (ADR-0007), order 150: caches are available to every
 /// later module (http-client is 200).
+#[allow(unsafe_code)]
 #[::rust_boot_core::__private::linkme::distributed_slice(::rust_boot_core::AUTOCONFIGURE_MODULES)]
 #[linkme(crate = ::rust_boot_core::__private::linkme)]
 static CACHE_MODULE: &AutoConfigureModuleDescriptor = &AutoConfigureModuleDescriptor::new(

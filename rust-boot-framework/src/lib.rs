@@ -1,3 +1,5 @@
+#![deny(unsafe_code)]
+
 //! `rust-boot-framework` — umbrella facade crate for the `rust-boot` framework.
 //!
 //! A Spring Boot-inspired application framework for Rust built around

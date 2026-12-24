@@ -1,3 +1,5 @@
+#![deny(unsafe_code)]
+
 //! `rust-boot-security` — authentication primitives and bearer extraction.
 //!
 //! Two layers, deliberately separated (ADR-0020):

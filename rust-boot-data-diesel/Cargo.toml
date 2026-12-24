@@ -7,11 +7,14 @@ rust-version.workspace = true
 authors.workspace = true
 repository.workspace = true
 documentation = "https://docs.rs/rust-boot-data-diesel"
+readme = "README.md"
 # Stub crate (ADR-0017 sequencing): publishing an empty crate would claim the
 # name and hand users a crate with no API. Unpublish until the Diesel boundary
 # actually lands.
 publish = false
 description = "Diesel integration implementing the data boundary (diesel-async)."
+keywords = ["diesel", "database", "orm", "sql"]
+categories = ["database"]
 
 [dependencies]
 diesel = { workspace = true }

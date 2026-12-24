@@ -1,3 +1,5 @@
+#![deny(unsafe_code)]
+
 //! `rust-boot-data-sqlx` — sqlx integration (ADR-0017 starter parity).
 //!
 //! Full parity over the owned-`Tx` boundary (ADR-0010): `Sqlx<DB>` implements
