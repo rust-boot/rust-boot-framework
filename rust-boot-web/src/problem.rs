@@ -182,7 +182,7 @@ fn declared_length(headers: &header::HeaderMap) -> Option<usize> {
 async fn collect_capped(body: Body) -> (Option<String>, bool) {
     let mut buf: Vec<u8> = Vec::new();
     let mut truncated = false;
-    let mut pinned = Box::pin(body);
+    let mut pinned = std::pin::pin!(body);
     loop {
         match pinned.as_mut().frame().await {
             Some(Ok(frame)) => {
