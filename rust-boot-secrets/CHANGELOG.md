@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1](https://github.com/rust-boot/rust-boot-framework/compare/rust-boot-secrets-v0.4.0...rust-boot-secrets-v0.4.1) - 2026-12-24
+
+### Added
+
+- add rust-boot-secrets crate and secret management support via secret-vault
+
 ## [0.4.0] - 2026-12-25
 
 ### Added
