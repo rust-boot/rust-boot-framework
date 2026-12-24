@@ -1,4 +1,4 @@
-#![deny(unsafe_code)]
+#![forbid(unsafe_code)]
 
 use proc_macro::TokenStream;
 use quote::{format_ident, quote, ToTokens};

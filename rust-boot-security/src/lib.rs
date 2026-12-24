@@ -1,4 +1,4 @@
-#![deny(unsafe_code)]
+#![forbid(unsafe_code)]
 
 //! `rust-boot-security` — authentication primitives and bearer extraction.
 //!

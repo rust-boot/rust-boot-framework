@@ -1,4 +1,4 @@
-#![deny(unsafe_code)]
+#![forbid(unsafe_code)]
 
 //! `rust-boot-actuator` — operational endpoints over core's
 //! `HEALTH_INDICATORS` / `COMPONENTS` slices, `AppContext::config()`, and
