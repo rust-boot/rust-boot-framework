@@ -25,9 +25,11 @@ developer experience of Spring Boot to the Rust ecosystem.
 > `LoopbackBus` dummy — no bearer on an event in either direction, regardless of
 > config; no broker yet), and the **test harness** (`TestApp`: isolated config,
 > `replace`/`replace_dyn` mock seams, controller-seeded graph slicing;
-> `TestServer`: the real layered router in-process, no sockets), and release
-> polish (13): dual license files + full crate metadata, MSRV **1.94** pinned and
-> compile-verified, `./ci.sh` as the single definition of green (feature
+> `TestServer`: the real layered router in-process, no sockets), secret
+> management (`rust-boot-secrets`: `SecretManager`/`SecretRef` over
+> `secret-vault`, ADR-0030), and release
+> polish (13): dual license files + full crate metadata, MSRV **1.99** pinned
+> (required by `secret-vault 3.4.0`), `./ci.sh` as the single definition of green (feature
 > matrix, rustdoc under `-D warnings`), every error response normalized to `application/problem+json`
 > including axum's own rejections, and `web-demo` split into a library so the
 > demo is regression-tested rather than curl-checked. See
@@ -39,7 +41,7 @@ developer experience of Spring Boot to the Rust ecosystem.
 | Area | What works |
 |---|---|
 | DI | `#[component]` + `linkme` registry, TypeId-only resolution, startup duplicate/missing/cycle validation, deterministic topological construction, `#[component]`-independent `register_dyn`/`get_dyn` trait-object seam (ADR-0019) |
-| Autoconfigure | `#[cfg(feature)]`-gated modules emit `AutoConfigureModuleDescriptor`s into a core slice, evaluated in `build()` by TypeId conditions (`provides`/`requires`/`backs_off_if_present`, `(order,name)` sort) before the same graph validation — `@ConditionalOnMissingBean` analogue with no second container. Shipped module: default `BootHttpClient` (policy from `context:` config). `compile_error!` for two `data-*` starters. Cross-rlib slice entries need a binary `#[used]` anchor (LLD-02 §2.4) |
+| Autoconfigure | `#[cfg(feature)]`-gated modules emit `AutoConfigureModuleDescriptor`s into a core slice, evaluated in `build()` by TypeId conditions (`provides`/`requires`/`backs_off_if_present`, `(order,name)` sort) before the same graph validation — `@ConditionalOnMissingBean` analogue with no second container. Shipped modules: default `BootHttpClient` (policy from `context:` config), `cache` (simple/Moka/Redis/Valkey manager), and `secrets` (lazy `SecretVaultManager`, order 50). `compile_error!` for two `data-*` starters. Cross-rlib slice entries need a binary `#[used]` anchor (LLD-02 §2.4) |
 | Lifecycle | `Lifecycle` hooks, ordered start / reverse stop with rollback, graceful Ctrl-C shutdown |
 | Bootstrap | `#[rust_boot_framework::main]`, `run()` / `run_with(builder, …)` — the generated entry point returns `std::process::ExitCode` (never `process::exit`), so the runtime and any still-pending task state are dropped on failure |
 | Config | figment merge (`application.toml`/`application.yml` → profile files → programmatic → env → CLI), `#[config(prefix = "…")]` structs injected as `Arc<T>`; kebab aliases on `#[config]` fields (nested serde types follow their own attributes — see `docs/lld/02` §3) |
@@ -48,6 +50,7 @@ developer experience of Spring Boot to the Rust ecosystem.
 | Data | `DataAccess` owned-`Tx` boundary (no GAT, ADR-0010), shared `TxState` guard with RAII rollback (ADR-0002/0015), `SeaORM` + `sqlx` starters (Diesel re-sequenced, ADR-0017), generic `SeaCrudRepo` over the `CrudRepo` seam, startup migrations behind `data.migrate_on_start` (LLD-04 §4) |
 | HTTP client | `BootHttpClient` (reqwest wrapper) with the same `DefaultPropagator` policy inbound+outbound: correlation/trace on by default, whitelist attrs, bearer only via host allow-list or `TokenExchanger` (fail-closed), cookies structurally never, opt-in idempotent transport retries, fluent `Outbound` send (LLD-07, ADR-0006/0012) |
 | Caching | `rust_boot_cache` (ADR-0028/0029): object-safe async `Cache`/`CacheManager` over byte values with a serde `CacheExt` (`get_json`/`put_json`/fail-open `get_or_load`) and body-rewrite `#[cacheable]`/`#[cache_put]`/`#[cache_evict]` (explicit `manager = …`, `key` expression, `ttl_secs`, `all_entries`); one manager per provider — `simple` bounded in-memory (default), `moka`, `redis` (reconnecting `ConnectionManager`), `valkey` (`valkey-glide`), `none` (no-op). Keys are namespaced `<prefix>:<cache>:<key>` and `clear()` is namespace-scoped (`SCAN`+`DEL`, never `FLUSHDB`). `cache.type` selects the provider at runtime, the Cargo feature decides what exists, and auto-configuration backs off on an app-registered `dyn CacheManager`. Remote connections are lazy (`warm_up()` is the fail-fast hook) |
+| Secrets | `rust_boot_secrets` (ADR-0030, HLD-05, LLD-11) — `SecretManager` + `SecretRef` + existing `SecretString`, backed by `secret-vault = 3.4.0`. Secret values never enter `Config`/Figment: config carries locators (`SecretRef`) only. `SecretVaultManager` initializes lazily and runs behind `dyn SecretManager + Send + Sync`; `SecretVaultLifecycle` warms up and refreshes in `AppContext::start`/`stop`. Base features are env/files sources; `secrets-aws`, `secrets-gcp`, `secrets-azure`, `secrets-vault`, `secrets-memory-encryption` enable providers/AEAD. Auto-configuration backs off on an app-registered manager; tests substitute via `TestApp::replace_dyn` or `InMemorySecretManager` |
 | Observability | `observability::init` = `tracing` subscriber (env-filter, JSON option) + OTel provider (`tracing-opentelemetry`; OTLP/HTTP export iff `observability.otlp-endpoint`), canonical `http_request` span-field contract with W3C parent continuation, trace/span ids bridged into `RequestContext` (`with_trace_ids`) — logs, contexts, and outbound calls share one OTel trace (ADR-0006 §5); Prometheus metrics recorder + facade-based `http_requests_total`/duration; redaction rails (`SecretString` serde-blocked at compile time, `[REDACTED]` serializers) |
 | Security | Authentication + extraction (ADR-0013, ADR-0020, ADR-0022): `Principal { subject, roles, authorities, claims }` (validated `Role` newtype, `ROLE_`/`SCOPE_` normalized once; optional `Claims` map with configurable log redaction), the `Authenticator` trait, and `JwtAuthenticator` behind `security-jwt` (`jsonwebtoken`, alg allow-list, `none` rejected, `exp`/`nbf`/`iss`/`aud`, exactly one key source: `jwks-url` \| `public-key` PEM \| `secret`; `security-jwt-jwks` adds the `reqwest` fetcher with TTL + single-flight refresh). `security-session` adds browser auth: an opaque `HttpOnly` session cookie (244-bit id, rotated on login), a pluggable `SessionStore` (`register_dyn`; in-memory shipped), `SessionManager`/`SessionAuthenticator`, and the `CsrfGuard` + `require_csrf` double-submit check (constant-time, only for cookie-authenticated unsafe methods). `middleware::require_authenticated` inserts the principal in request extensions; `Principal` and `RequireAnyRole<R>` extractors return 401/403 respectively; `Bearer`/`RequireAuth`/`CurrentUser` remain the extraction-only primitives. `#[pre_authorize("isAuthenticated()" \| "hasAnyRole('acme-user','acme-admin')")]` on a `#[controller]` route is compile-time sugar over the same guard (401 without a principal, 403 without the grant); arbitrary pointcuts/SpEL stay out of scope (HLD-01 N5/N6) |
 | Actuator | `rust_boot_actuator::router(ctx)` — mounted by the app (`nest("/actuator", …)`, not auto-registered): `/health` over core's `HEALTH_INDICATORS` slice (liveness/readiness groups, 503-on-Down), `/info` (app-registered `AppInfo`), `/metrics` (Prometheus text, 503 without a recorder), `/env` (key-pattern + URL-userinfo redaction, ADR-0013), `/components` (descriptor slices — never instance downcasting; the Spring `beans` counterpart) |
@@ -238,13 +241,12 @@ async fn orders_endpoint_rejects_oversized_qty() {
 
 ### Housekeeping
 
-- **MSRV is pinned at 1.94 and verified.** `rust-version` lives in
-  `[workspace.package]` and every crate inherits it. The number is *derived*:
-  `sqlx 0.9.1` (used by `sea-orm 2` and the sqlx adapter) and `sea-orm 2.0.4`
-  both declare 1.94, and nothing else in the resolved graph asks for more. It is
-  **compile-verified**: `cargo check --workspace --all-targets` passes on 1.94,
-  and `ci.sh` + the CI `msrv` job re-check it (that job reads the version from
-  `Cargo.toml`, so the pin and the job cannot disagree).
+- **MSRV is pinned at 1.99.** `rust-version` lives in `[workspace.package]` and
+  every crate inherits it. The number is *derived*: `secret-vault 3.4.0` (the
+  `rust-boot-secrets` backend, ADR-0030) declares `rust-version = "1.99"`,
+  which is higher than the 1.94 floor of `sqlx 0.9.1`/`sea-orm 2.0.4`. It is
+  checked by `ci.sh` and the CI `msrv` job, both of which read the version from
+  `Cargo.toml` so the pin and the job cannot disagree.
 - **CI is `./ci.sh`.** `.github/workflows/ci.yml` calls the same script, so local
   and CI cannot drift. One finding it caught that `cargo test --workspace` had
   been hiding: **`rust-boot-data-diesel` did not compile standalone** —
@@ -267,7 +269,10 @@ async fn orders_endpoint_rejects_oversized_qty() {
   note) — a copied secret is still redacted in `Debug`/logs and never
   serializes, so the leak surface is what matters, not the copy. `Bearer`
   and `SecurityContext` choose `!Clone`/`!PartialEq` as extra discipline,
-  but do not rely on it as the sole guard.
+  but do not rely on it as the sole guard. With `rust-boot-secrets`,
+  secret material stays outside `Config`/Figment and is accessed only through
+  `SecretManager`; config holds `SecretRef` locators, which are safe to log
+  and appear in `/actuator/env` only as references.
 
 ## Project phases
 

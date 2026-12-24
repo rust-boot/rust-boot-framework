@@ -348,6 +348,7 @@ async fn cors_preflight_uses_the_configured_policy() {
 
 #[tokio::test]
 async fn downstream_clients_and_server_deadline_bind_from_application_yml() {
+    use rust_boot_secrets::ExposeSecret;
     let ctx = sample_rust_boot::started_context_with(
         sample_rust_boot::config_overlaying(
             "[app.database]\nurl = \"sqlite::memory:\"\n[data]\nmigrate_on_start = false",
@@ -356,8 +357,9 @@ async fn downstream_clients_and_server_deadline_bind_from_application_yml() {
     )
     .await;
 
-    // http-client owns the downstreams: base URL, transport and TLS paths all
-    // come from `http-client.clients.*`.
+    // http-client owns the downstreams: base URL and transport come from
+    // `http-client.clients.*`; the three TLS path values come from
+    // rust-boot-secrets (FileSource under `secrets/`), not from Config.
     let clients = ctx
         .get::<rust_boot_http_client::HttpClients>()
         .expect("named clients registered from application.yml");
@@ -365,6 +367,46 @@ async fn downstream_clients_and_server_deadline_bind_from_application_yml() {
     assert_eq!(jwt.base_url(), Some("http://localhost:8082"));
     let mtls = clients.get("downstream-mtls").expect("downstream-mtls");
     assert_eq!(mtls.base_url(), Some("https://localhost:8443"));
+
+    use rust_boot_framework::autoconfigure::http_client::TlsPath;
+    let http: rust_boot_framework::autoconfigure::http_client::HttpConfig =
+        ctx.config().extract_prefix("http-client").unwrap();
+    let mtls_cfg = &http.clients["downstream-mtls"];
+    assert_eq!(
+        mtls_cfg.client_cert,
+        Some(TlsPath::SecretRef("client-cert".into()))
+    );
+    assert_eq!(
+        mtls_cfg.client_key,
+        Some(TlsPath::SecretRef("client-key".into()))
+    );
+    assert_eq!(mtls_cfg.ca_cert, Some(TlsPath::SecretRef("ca-cert".into())));
+
+    let secrets_cfg: rust_boot_secrets::SecretsConfig =
+        ctx.config().extract_prefix("secrets").unwrap();
+    assert_eq!(
+        secrets_cfg.provider,
+        rust_boot_secrets::SecretProvider::Files
+    );
+    assert_eq!(
+        secrets_cfg.files.root_path,
+        Some(std::path::PathBuf::from("secrets"))
+    );
+
+    let secrets = ctx
+        .get_dyn::<dyn rust_boot_secrets::SecretManager + Send + Sync>()
+        .expect("secret manager registered");
+    for (name, expected) in [
+        ("client-cert", "certs/client.crt"),
+        ("client-key", "certs/client.key"),
+        ("ca-cert", "certs/ca.crt"),
+    ] {
+        let value = secrets
+            .require(&rust_boot_secrets::SecretRef::new(name))
+            .await
+            .unwrap();
+        assert_eq!(value.expose_secret(), expected, "secret {name}");
+    }
 
     // And the framework web deadline is read from the same file.
     let server = rust_boot_web::ServerConfig::from_config(ctx.config()).unwrap();

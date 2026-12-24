@@ -8,7 +8,7 @@ implementation note lives *in the ADR itself* and is listed in
 [Divergence log](#divergence-log-amendments--implementation-notes) — an ADR that
 silently drifts from the code is worse than no ADR.
 
-- **29 ADRs**, all accepted, dated 2026-11-21 → 2026-12-23.
+- **30 ADRs**, all accepted, dated 2026-11-21 → 2026-12-25.
 - 5 carry amendments/notes that changed the decision's *shape* (0008, 0016, 0017, 0013, 0020).
 - 1 is accepted-but-unbuilt (0018: the flag exists, the macro is deferred to 6b).
 
@@ -71,6 +71,12 @@ silently drifts from the code is worse than no ADR.
 |---|---|---|---|
 | [0028](0028-cache-abstraction-pluggable-providers.md) | Cache abstraction with pluggable providers (simple, Moka, Redis, Valkey) | Object-safe async `Cache`/`CacheManager` over bytes + serde `CacheExt`; provider is a Cargo feature selected by `cache.type`; auto-config backs off on an app manager and connects remote providers lazily; no `-starter-` crate (ADR-0001); declarative annotations deferred | `rust-boot-cache`, `CacheConfig`, `SimpleCache`, `MokaCache`, `RedisCache`, `ValkeyCache`, `NoOpCache`, umbrella feature `cache` |
 | [0029](0029-declarative-cache-macros.md) | Declarative cache macros (`#[cacheable]`, `#[cache_put]`, `#[cache_evict]`) | Body-rewrite macros with an **explicit** `manager = …` expression (no ambient task-local/AOP); `key` is a Rust `Display` expression; fail-open; `all_entries` clears; cache attributes must sit above `#[pre_authorize]`; early returns and stacking order documented | `rust_boot_macros::{cacheable, cache_put, cache_evict}`, `rust_boot_cache::__private` helpers |
+
+### Secrets
+
+| # | Decision | Locks down | Shows up in code as |
+|---|---|---|---|
+| [0030](0030-secret-manager-secret-vault.md) | Secret management via `secret-vault` in `rust-boot-secrets` | One new boundary crate; secret values never enter `Config`/Figment; `SecretManager` + `SecretRef` + existing `SecretString`; sync build + lazy async init + `Lifecycle` warm-up/refresh; `rust-boot-core` never depends on `secret-vault`; pin `secret-vault =3.4.0`; MSRV 1.94 → 1.99 | `rust-boot-secrets`, `rust-boot-autoconfigure::secrets`, umbrella features `secrets`/`secrets-*` |
 
 ### Observability & logging
 

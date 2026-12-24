@@ -22,3 +22,8 @@ pub use http_client::{http_client_anchor, HttpConfig};
 pub mod cache;
 #[cfg(feature = "cache")]
 pub use cache::cache_anchor;
+
+#[cfg(feature = "secrets")]
+pub mod secrets;
+#[cfg(feature = "secrets")]
+pub use secrets::secrets_anchor;

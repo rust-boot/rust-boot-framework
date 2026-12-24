@@ -100,18 +100,30 @@ builder()
       ├─ pin_registrations()       // force linkme object files to be linked
       ├─ SeaOrm::connect(...)      // runtime leaf: the pool
       ├─ SeaMigrator::new(...)     // runtime leaf behind dyn DataMigrator
+      ├─ secrets_and_tls_overrides(&config) // SecretManager (FilesSource) → TLS paths
+      ├─ build_named_clients(&config, &tls_overrides) // HttpClients registry
       └─ AppContext::builder()
             .config(config)
             .register(db)
             .register(authenticator)
             .register(AppInfo JSON)
             .register_dyn::<dyn DataMigrator + Send + Sync>(migrator)
+            .register_dyn::<dyn SecretManager + Send + Sync>(secrets)
+            .register(HttpClients)
 ```
 
-The downstream clients are not a hand-written leaf: the `http-client` starter's
-autoconfigure modules build them from `http-client.*` (defaults, named clients,
-base URLs, TLS file paths) and register them as the `HttpClients` registry
-component the services inject.
+The downstream clients are the `http-client` starter's shape: `build_named_clients`
+builds them from `http-client.*` (defaults, named clients, base URLs, transport
+settings). In `application.yml`, the three TLS path fields for `downstream-mtls`
+are `{ secret-ref: "client-cert" }`, `{ secret-ref: "client-key" }` and
+`{ secret-ref: "ca-cert" }`. `resolve_tls_secret_refs` resolves those references
+through `rust-boot-secrets` (`secrets.provider: files`, `secrets.files.root-path:
+secrets`, files `client-cert`, `client-key`, `ca-cert`) into `NamedClientTlsPaths`.
+Because the application registers the `HttpClients` registry, the
+`http-client-named` auto-configuration module backs off (ADR-0019), and registering
+the manager makes the `secrets` auto-configuration module back off too (ADR-0030).
+The actual PEM bytes are still read from the resolved paths by `build_named_clients`
+and are never config or secret values.
 
 The `cache` starter is the same shape: `cache.*` selects a provider (the
 in-memory `simple` default, or `moka`/`redis`/`valkey` when the matching Cargo
@@ -328,10 +340,15 @@ One SeaORM entity (`items`) plus one `MigrationTrait` (`create_items`) and a
 The migrator is registered as a trait object in `builder_with_auth`, which is
 what `DbBootstrap::new` injects.
 
-### 3.8 Downstream clients: `src/downstream.rs`
+### 3.8 Downstream clients: `src/service.rs` + `src/lib.rs`
 
-Two `reqwest::Client`s are built once at startup: plain HTTP and mTLS (client
-cert + key from `certs/`, demo CA as trust anchor). Per request:
+Two framework clients are built once at startup in the `HttpClients` registry:
+plain HTTP (`downstream-jwt`) and mTLS (`downstream-mtls`). The mTLS client's
+client cert, client key and CA fields are `{ secret-ref: … }` entries in
+`application.yml`; `resolve_tls_secret_refs` resolves them through
+`rust-boot-secrets` (FileSource) and the paths are passed as `NamedClientTlsPaths`
+to `build_named_clients`; the PEM bytes are read from those paths at startup. Per
+request:
 
 ```rust
 let context = current_context();                 // set by the web ContextLayer
@@ -343,9 +360,8 @@ if propagator.allows_authorization_to(&host) {
 ```
 
 The bearer relay is therefore configuration (`context.propagation.authorization
-.enabled` + `allowed-hosts`), not code. `reqwest` is used directly because the
-mTLS client needs its own TLS identity; the propagation pipeline is the
-framework's.
+.enabled` + `allowed-hosts`), not code. Propagation runs inside
+`Outbound::send`; the sample only obtains a named `HttpClient` from `HttpClients`.
 
 ### 3.9 DTOs: `src/dto.rs`
 

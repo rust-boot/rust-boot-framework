@@ -19,8 +19,11 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=build /workspace/target/release/sample-rust-boot /app/sample-rust-boot
 COPY examples/sample-rust-boot/application.yml /app/application.yml
+# ADR-0030: the three mTLS path locators are read by rust-boot-secrets'
+# FilesSource from /app/secrets (application.yml: secrets.files.root-path).
+COPY examples/sample-rust-boot/secrets /app/secrets
 
-# Configuration is read from /app; certificates are mounted at /certs and the
+# Configuration is read from /app; certificates are mounted at /app/certs and the
 # SQLite file lives on the /data volume (see docker-compose.yml).
 ENV APP_CONFIG_DIR=/app \
     RUST_BOOT_APP__SERVER__PORT=8080

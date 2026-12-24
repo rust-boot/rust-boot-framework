@@ -25,6 +25,7 @@ pub mod health;
 pub mod model;
 pub mod service;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::Router;
@@ -32,6 +33,10 @@ use chrono::{SecondsFormat, Utc};
 use rust_boot_core::{AppContext, Config, ContextBuilder};
 use rust_boot_data::Migrator as DataMigrator;
 use rust_boot_data_seaorm::{SeaMigrator, SeaOrm};
+use rust_boot_framework::autoconfigure::http_client::{
+    build_named_clients, resolve_tls_secret_refs, NamedClientTlsPaths,
+};
+use rust_boot_secrets::{SecretManager, SecretVaultManager, SecretsConfig};
 use sea_orm::ActiveValue::{NotSet, Set};
 use sea_orm::{DatabaseConnection, EntityTrait};
 
@@ -54,6 +59,13 @@ pub fn pin_registrations() {
     rust_boot_framework::autoconfigure::http_client_anchor();
     // Same anchor rule for the cache starter's module (ADR-0028).
     rust_boot_framework::autoconfigure::cache_anchor();
+    // Same anchor rule for the secrets starter's module (ADR-0030).
+    rust_boot_framework::autoconfigure::secrets_anchor();
+    // Pin the framework-provided lifecycle component that warms the vault up
+    // and owns the optional refresh task.
+    std::hint::black_box(std::any::TypeId::of::<
+        rust_boot_secrets::SecretVaultLifecycle,
+    >());
 }
 
 /// The sample's merged configuration: `application.yml` beside this crate,
@@ -111,7 +123,15 @@ pub async fn builder_with_auth(
         model::migration::Migrator,
     >::new(Arc::clone(&db)));
 
-    AppContext::builder()
+    // TLS path values come from rust-boot-secrets (FileSource under `secrets/`),
+    // not from ordinary Config. We resolve them here so the named-client
+    // registry can be built with the real paths; registering it makes the
+    // `http-client-named` auto-configuration module back off (ADR-0030).
+    let (secrets, tls_overrides) = secrets_and_tls_overrides(&config).await;
+    let named_clients =
+        build_named_clients(&config, &tls_overrides).expect("named HTTP clients build");
+
+    let mut builder = AppContext::builder()
         .config(config)
         .register(db)
         .register(authenticator)
@@ -123,6 +143,34 @@ pub async fn builder_with_auth(
             }
         }))))
         .register_dyn::<dyn DataMigrator + Send + Sync>(migrator)
+        .register_dyn::<dyn SecretManager + Send + Sync>(secrets);
+    if let Some(clients) = named_clients {
+        builder = builder.register(Arc::new(clients));
+    }
+    builder
+}
+
+/// Build the secret manager from `secrets.*` and resolve every
+/// `{ secret-ref: "…" }` TLS path in `http-client.clients.*` through it. The
+/// manager is also registered in the context so the framework's
+/// `SecretVaultLifecycle` can supervise it.
+async fn secrets_and_tls_overrides(
+    config: &Config,
+) -> (
+    Arc<dyn SecretManager + Send + Sync>,
+    BTreeMap<String, NamedClientTlsPaths>,
+) {
+    let secrets_config: SecretsConfig = config
+        .extract_prefix("secrets")
+        .expect("secrets.* config binds");
+    let manager: Arc<dyn SecretManager + Send + Sync> = Arc::new(
+        SecretVaultManager::from_config(secrets_config).with_base_dir(config.dir().to_path_buf()),
+    );
+
+    let overrides = resolve_tls_secret_refs(config, manager.as_ref())
+        .await
+        .expect("TLS secret references resolve");
+    (manager, overrides)
 }
 
 /// Anchor a relative SQLite file URL at the config directory, so

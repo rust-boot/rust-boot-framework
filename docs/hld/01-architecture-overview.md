@@ -72,6 +72,7 @@ rust-boot/
 ├── rust-boot-actuator/         # health / metrics / info endpoints (thin layer over observability)
 ├── rust-boot-messaging/        # ContextCarrier message binding + dummy loopback (no broker in v1)
 ├── rust-boot-cache/            # Cache/CacheManager boundary + simple/Moka/Redis/Valkey providers
+├── rust-boot-secrets/          # SecretManager boundary over secret-vault (ADR-0030)
 ├── rust-boot-test/             # test slicing, partial-context harness, mock seams
 └── examples/hello-world/       # canonical sample app (not a published crate)
 ```
@@ -88,6 +89,7 @@ rust-boot/
 | **rust-boot-observability** | Tracing/logging/OTel integration: per-request spans, correlation-id attachment, redaction. Actuator consumes this. | `tracing`, `tracing-subscriber`, `tracing-opentelemetry`, `opentelemetry`, `rust-boot-core` | **Yes** — `observability` feature |
 | **rust-boot-messaging** | The event-side `ContextCarrier` binding — `MessageHeaders`, envelope/handler contracts, publish/consume propagation rules, and a dummy `LoopbackBus` (increment 12). **No broker in v1**: a real transport needs its own ADR (ADR-0006). | `rust-boot-core` | **Yes** — `messaging` feature |
 | **rust-boot-cache** | Cache abstraction (`Cache`, `CacheManager`, serde `CacheExt`) plus in-memory (`simple`, default), Moka, Redis and Valkey providers; provider is a Cargo feature, `cache.type` selects at runtime (ADR-0028). | `rust-boot-core`, `tokio`, `serde`, `async-trait`; optional `moka`, `redis`, `valkey-glide` | **Yes** — `cache` feature (+ `cache-moka`, `cache-redis`, `cache-valkey`) |
+| **rust-boot-secrets** | Secret management boundary: `SecretManager` + `SecretRef` + `SecretsConfig`, `SecretVaultManager` adapter over `secret-vault`, `SecretVaultLifecycle`; env/files base sources and optional AWS/GCP/Azure/Vault providers plus AEAD memory encryption (ADR-0030). | `rust-boot-core`, `secret-vault` (exact pin), `secret-vault-value`, `tokio`, `serde`, `async-trait`, `thiserror`; optional `azure_core`, `aws-sdk-secretsmanager` | **Yes** — `secrets` feature (+ `secrets-aws`, `secrets-gcp`, `secrets-azure`, `secrets-vault`, `secrets-memory-encryption`) |
 | **rust-boot-data** | The narrow data-access trait boundary (pool acquisition + executor/tx), the transaction guard type, repository traits, migration glue. **ORM-agnostic.** | `tokio`, `async-trait`, `thiserror` | **Yes** — `data` base (no concrete ORM) |
 | **rust-boot-data-seaorm** | SeaORM integration implementing the data boundary; entity repositories, `.find_with_related`, SeaORM transaction guards. | `sea-orm`, `sqlx` (transitive), `rust-boot-data` | **Yes** — `data-seaorm` |
 | **rust-boot-data-sqlx** | sqlx integration implementing the data boundary; raw/typed SQL repositories, `sqlx::Pool`/`Transaction` adapters. | `sqlx`, `rust-boot-data` | **Yes** — `data-sqlx` |
@@ -120,6 +122,8 @@ flowchart TD
     act["rust-boot-actuator"]
     msg["rust-boot-messaging<br/>(carrier binding, no broker)"]
     cache["rust-boot-cache<br/>(simple · moka · redis · valkey)"]
+    secrets["rust-boot-secrets<br/>(SecretManager · secret-vault)"]
+    sv["secret-vault (external)"]
     test["rust-boot-test"]
     ex["examples/hello-world"]
 
@@ -129,10 +133,15 @@ flowchart TD
     boot --> data
     boot --> act
     boot --> cache
+    boot -. optional secrets feature .-> secrets
 
     autoconf --> core
     autoconf --> macros
     autoconf --> cache
+    autoconf -. optional secrets feature .-> secrets
+
+    secrets --> core
+    secrets --> sv
 
     core --> macros
 

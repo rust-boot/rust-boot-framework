@@ -31,18 +31,18 @@ services:
     # The `http-client` config prefix is hyphenated, which an env var cannot
     # address (`RUST_BOOT_HTTP_CLIENT__…` lands in a sibling `http_client`
     # tree — a recorded config gap), so downstream overrides ride as CLI args,
-    # the highest-precedence layer.
+    # the highest-precedence layer. The mTLS TLS path values are not config:
+    # they come from /app/secrets via rust-boot-secrets (ADR-0030).
     command:
       - "--http-client.clients.downstream-jwt.base-url=http://downstream-jwt:8081"
       - "--http-client.clients.downstream-mtls.base-url=https://downstream-mtls:8443"
-      - "--http-client.clients.downstream-mtls.client-cert=/certs/client.crt"
-      - "--http-client.clients.downstream-mtls.client-key=/certs/client.key"
-      - "--http-client.clients.downstream-mtls.ca-cert=/certs/ca.crt"
     ports:
       - "8085:8080"
     volumes:
       - acme-rust-data:/data
-      - ./certs:/certs:ro
+      # ADR-0030: the secrets/files values are relative paths (`certs/...`) read
+      # from /app/secrets, so the demo PKI is mounted beside application.yml.
+      - ./certs:/app/certs:ro
     depends_on:
       keycloak:
         condition: service_started

@@ -16,9 +16,11 @@ rust-boot-framework = { workspace = true, features = [
     "security-jwt-jwks",
     "http-client",
     "cache",
+    "secrets",
 ] }
 rust-boot-core = { workspace = true }
 rust-boot-cache = { workspace = true }
+rust-boot-secrets = { workspace = true }
 rust-boot-web = { workspace = true }
 rust-boot-security = { workspace = true }
 rust-boot-http-client = { workspace = true }
