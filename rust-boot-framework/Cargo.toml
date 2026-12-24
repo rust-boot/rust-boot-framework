@@ -29,6 +29,7 @@ rust-boot-data-sqlx = { workspace = true, optional = true }
 rust-boot-actuator = { workspace = true, optional = true }
 rust-boot-messaging = { workspace = true, optional = true }
 rust-boot-cache = { workspace = true, optional = true }
+rust-boot-secrets = { workspace = true, optional = true }
 rust-boot-test = { workspace = true, optional = true }
 
 [features]
@@ -72,6 +73,14 @@ cache = ["dep:rust-boot-cache", "rust-boot-autoconfigure/cache"]
 cache-moka = ["cache", "rust-boot-autoconfigure/cache-moka"]
 cache-redis = ["cache", "rust-boot-autoconfigure/cache-redis"]
 cache-valkey = ["cache", "rust-boot-autoconfigure/cache-valkey"]
+# Secret management (ADR-0030): the starter feature plus one feature per
+# provider/encryption mode.
+secrets = ["dep:rust-boot-secrets", "rust-boot-autoconfigure/secrets"]
+secrets-aws = ["secrets", "rust-boot-autoconfigure/secrets-aws"]
+secrets-gcp = ["secrets", "rust-boot-autoconfigure/secrets-gcp"]
+secrets-azure = ["secrets", "rust-boot-autoconfigure/secrets-azure"]
+secrets-vault = ["secrets", "rust-boot-autoconfigure/secrets-vault"]
+secrets-memory-encryption = ["secrets", "rust-boot-autoconfigure/secrets-memory-encryption"]
 test = ["dep:rust-boot-test"]
 # The harness's web tier (graph slicing + in-process `TestServer`) is opt-in, so
 # a data- or job-only crate can depend on `test` without pulling axum into its

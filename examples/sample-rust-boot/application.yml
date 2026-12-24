@@ -51,12 +51,32 @@ http-client:
         tcp-keepalive-ms: 60000
     downstream-mtls:
       base-url: "https://localhost:8443"
-      client-cert: "certs/client.crt"
-      client-key: "certs/client.key"
-      ca-cert: "certs/ca.crt"
+      # TLS material paths are secret references (ADR-0030): the value of each
+      # secret lives in `secrets/*` under the FileSource; Config carries only
+      # the locator. The sample resolves them through SecretManager and passes
+      # the resulting paths to `build_named_clients` at bootstrap.
+      client-cert:
+        secret-ref: client-cert
+      client-key:
+        secret-ref: client-key
+      ca-cert:
+        secret-ref: ca-cert
       settings:
         timeout-ms: 15000
         connect-timeout-ms: 5000
+
+secrets:
+  # The secret values (TLS path locators) live in files under `secrets/`
+  # relative to this file. SecretManager owns the values; Config only holds
+  # the references. File contents must not carry a trailing newline (the
+  # sample trims whitespace defensively).
+  provider: files
+  files:
+    root-path: "secrets"
+  refs:
+    - client-cert
+    - client-key
+    - ca-cert
 
 context:
   propagation:

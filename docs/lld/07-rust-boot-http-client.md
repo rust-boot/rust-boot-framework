@@ -264,6 +264,20 @@ http-client:
 - `client-cert` and `client-key` are configured together; `ca-cert` is
   independent. Relative paths resolve against [`Config::dir`] (beside
   `application.yml`), absolute paths are used as-is.
+- Each TLS path field also accepts a secret reference mapping:
+  ```yaml
+  client-cert:
+    secret-ref: client-cert
+  client-key:
+    secret-ref: client-key
+  ca-cert:
+    secret-ref: ca-cert
+  ```
+  `TlsPath::SecretRef` is a locator only; values stay in `rust-boot-secrets`' `SecretManager` (ADR-0030).
+  The synchronous auto-configuration module refuses an unresolved secret ref. An application
+  resolves them with `resolve_tls_secret_refs(config, &secret_manager).await`, calls
+  `build_named_clients(config, &overrides)`, and registers the resulting `HttpClients` as a
+  concrete leaf (the `http-client-named` module then backs off).
 - `http-version` is one enum because `http1_only` and
   `http2_prior_knowledge` are mutually exclusive.
 
@@ -315,13 +329,39 @@ pub struct HttpConfig {
     /* legacy flat mirrors, merged below `settings` */
     pub clients: BTreeMap<String, NamedClientConfig>,
 }
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TlsPath {
+    Literal(String),
+    SecretRef(String),
+}
+
 pub struct NamedClientConfig {
     pub base_url: Option<String>,
+    pub client_cert: Option<TlsPath>,
+    pub client_key: Option<TlsPath>,
+    pub ca_cert: Option<TlsPath>,
+    pub settings: HttpClientSettings,
+}
+
+/// Per-client TLS path overrides (e.g. resolved from rust-boot-secrets at runtime).
+pub struct NamedClientTlsPaths {
     pub client_cert: Option<String>,
     pub client_key: Option<String>,
     pub ca_cert: Option<String>,
-    pub settings: HttpClientSettings,
 }
+
+/// Build the named registry from `http-client.clients.*` with per-client TLS
+/// path overrides; `Ok(None)` when no clients are configured.
+pub fn build_named_clients(
+    config: &Config,
+    tls_overrides: &BTreeMap<String, NamedClientTlsPaths>,
+) -> Result<Option<HttpClients>, ContextError>;
+
+/// Feature `secrets` (ADR-0030): resolve all `TlsPath::SecretRef` entries.
+pub async fn resolve_tls_secret_refs(
+    config: &Config,
+    secrets: &dyn rust_boot_secrets::SecretManager,
+) -> Result<BTreeMap<String, NamedClientTlsPaths>, ContextError>;
 ```
 
 The mirror fields in `HttpConfig` are forced by serde: `deny_unknown_fields`
@@ -333,7 +373,7 @@ nested block over the flat ones.
 | Module | Order | Backs off if | Provides |
 |---|---|---|---|
 | `rust-boot:autoconfigure:http-client` (existing) | 200 | `BootHttpClient` present | the default client from the default settings |
-| `rust-boot:autoconfigure:http-client-named` (new) | 201 | `HttpClients` present | the registry, one merged client per `clients.<name>` (base URL + TLS + settings); registers nothing when the map is empty |
+| `rust-boot:autoconfigure:http-client-named` (new) | 201 | `HttpClients` present | the registry, one merged client per `clients.<name>` (base URL + TLS + settings); registers nothing when the map is empty. The module calls `build_named_clients(config, &BTreeMap::new())`; an application that resolves `TlsPath::SecretRef` entries from `rust-boot-secrets` (ADR-0030) calls `resolve_tls_secret_refs` then `build_named_clients` with the resulting `NamedClientTlsPaths` map, registers the returned `HttpClients` as a concrete leaf, and the module backs off. |
 
 `HttpConfig` extraction errors now propagate (`ContextError::Config`) instead
 of `unwrap_or_default()`: a misspelled key aborts startup (ADR-0014) instead of

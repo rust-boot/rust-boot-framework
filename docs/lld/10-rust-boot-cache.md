@@ -326,8 +326,9 @@ pub struct ValkeyBackend {
   `valkey-glide 0.10` in `providers/valkey.rs` (the crate is young; the
   adapter is deliberately the only place that names its types).
 - Commands: `GET`, `SET` with `PX`, `DEL`, `SCAN` + `DEL` for clear.
-- `valkey-glide` declares MSRV 1.94.1; the feature is opt-in, so the
-  workspace's declared 1.94 MSRV is unaffected for default builds.
+- `valkey-glide` declares MSRV 1.94.1; the feature is opt-in, and the
+  workspace's declared MSRV is now 1.99 (ADR-0030, required by `secret-vault
+  3.4.0`), so it is comfortably above this floor.
 
 ### 5.5 No-op (`cache.type = none`)
 

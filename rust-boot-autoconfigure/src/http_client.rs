@@ -80,12 +80,80 @@ pub struct HttpConfig {
     pub clients: BTreeMap<String, NamedClientConfig>,
 }
 
+/// A TLS material path in `http-client.clients.<name>`: either a literal file
+/// path or `{ secret-ref: "name" }` to be resolved through `rust-boot-secrets`.
+///
+/// Only the locator (a secret name) enters configuration; the resolved path
+/// lives in `SecretManager`. Resolving a `secret-ref` requires the async
+/// `resolve_tls_secret_refs` helper and an application-registered
+/// `HttpClients` registry (ADR-0030).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TlsPath {
+    /// A path taken directly from configuration.
+    Literal(String),
+    /// A secret name to resolve through `SecretManager`.
+    SecretRef(String),
+}
+
+impl TlsPath {
+    /// The literal path, if this is [`TlsPath::Literal`].
+    #[must_use]
+    pub fn literal(&self) -> Option<&str> {
+        match self {
+            Self::Literal(path) => Some(path),
+            Self::SecretRef(_) => None,
+        }
+    }
+
+    /// The secret name, if this is [`TlsPath::SecretRef`].
+    #[must_use]
+    pub fn secret_ref(&self) -> Option<&str> {
+        match self {
+            Self::Literal(_) => None,
+            Self::SecretRef(name) => Some(name),
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for TlsPath {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(serde::Deserialize)]
+        #[serde(untagged)]
+        enum Repr {
+            Literal(String),
+            Ref(SecretRefRepr),
+        }
+
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct SecretRefRepr {
+            #[serde(rename = "secret-ref", alias = "secret_ref")]
+            secret_ref: String,
+        }
+
+        match Repr::deserialize(deserializer)? {
+            Repr::Literal(path) => Ok(Self::Literal(path)),
+            Repr::Ref(repr) => {
+                if repr.secret_ref.trim().is_empty() {
+                    return Err(serde::de::Error::custom("secret-ref must not be empty"));
+                }
+                Ok(Self::SecretRef(repr.secret_ref))
+            }
+        }
+    }
+}
+
 /// One `http-client.clients.<name>` entry (ADR-0027).
 ///
 /// `base-url` lets callers write `client.get("/api/messages")`. TLS material
 /// is referenced by **file path only** (never inline PEM, never
 /// `danger-accept-invalid-certs`): the files are read and parsed at startup, so
-/// a missing or invalid certificate is a startup error.
+/// a missing or invalid certificate is a startup error. A TLS path may also be
+/// written as `{ secret-ref: "name" }` and resolved through `rust-boot-secrets`
+/// before the registry is built.
 #[derive(Debug, Clone, Default, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct NamedClientConfig {
@@ -94,13 +162,13 @@ pub struct NamedClientConfig {
     pub base_url: Option<String>,
     /// PEM client certificate (mTLS), paired with `client-key`.
     #[serde(alias = "client-cert")]
-    pub client_cert: Option<String>,
+    pub client_cert: Option<TlsPath>,
     /// PEM private key for `client-cert`.
     #[serde(alias = "client-key")]
-    pub client_key: Option<String>,
+    pub client_key: Option<TlsPath>,
     /// PEM CA certificate / trust anchor for the downstream server.
     #[serde(alias = "ca-cert")]
-    pub ca_cert: Option<String>,
+    pub ca_cert: Option<TlsPath>,
     /// Transport attributes, inheriting the top-level defaults.
     pub settings: HttpClientSettings,
 }
@@ -188,21 +256,138 @@ fn read_tls_file(config: &Config, path: &str, what: &str) -> Result<Vec<u8>, Con
     })
 }
 
-fn register_named_clients(
-    builder: &mut ContextBuilder,
+/// TLS material file paths for one named client, resolved outside ordinary
+/// configuration (for example from `rust-boot-secrets`). Fields override the
+/// matching `http-client.clients.<name>.*` values field-by-field.
+#[derive(Debug, Clone, Default)]
+pub struct NamedClientTlsPaths {
+    /// PEM client certificate path.
+    pub client_cert: Option<String>,
+    /// PEM private key path.
+    pub client_key: Option<String>,
+    /// PEM CA certificate path.
+    pub ca_cert: Option<String>,
+}
+
+/// Resolve every `{ secret-ref: "…" }` TLS path in `http-client.clients.*`
+/// through `secrets`, returning the override map [`build_named_clients`]
+/// expects (feature `secrets`).
+///
+/// A plain string path stays in config and is not looked up. Resolved secret
+/// values are trimmed and are never logged.
+#[cfg(feature = "secrets")]
+pub async fn resolve_tls_secret_refs(
     config: &Config,
-) -> Result<(), ContextError> {
+    secrets: &dyn rust_boot_secrets::SecretManager,
+) -> Result<BTreeMap<String, NamedClientTlsPaths>, ContextError> {
+    let http = http_config(config)?;
+    let mut overrides = BTreeMap::new();
+    for (name, entry) in &http.clients {
+        let mut paths = NamedClientTlsPaths::default();
+        let mut any = false;
+        if let Some(TlsPath::SecretRef(secret_name)) = &entry.client_cert {
+            paths.client_cert = Some(resolve_secret_path(secrets, secret_name).await?);
+            any = true;
+        }
+        if let Some(TlsPath::SecretRef(secret_name)) = &entry.client_key {
+            paths.client_key = Some(resolve_secret_path(secrets, secret_name).await?);
+            any = true;
+        }
+        if let Some(TlsPath::SecretRef(secret_name)) = &entry.ca_cert {
+            paths.ca_cert = Some(resolve_secret_path(secrets, secret_name).await?);
+            any = true;
+        }
+        if any {
+            overrides.insert(name.clone(), paths);
+        }
+    }
+    Ok(overrides)
+}
+
+#[cfg(feature = "secrets")]
+async fn resolve_secret_path(
+    secrets: &dyn rust_boot_secrets::SecretManager,
+    secret_name: &str,
+) -> Result<String, ContextError> {
+    let value = secrets
+        .require(&rust_boot_secrets::SecretRef::new(secret_name))
+        .await
+        .map_err(|e| ContextError::Config {
+            reason: format!("http-client: secret `{secret_name}`: {e}"),
+        })?;
+    use rust_boot_secrets::ExposeSecret;
+    Ok(value.expose_secret().trim().to_string())
+}
+
+/// Resolve one TLS path from either an explicit override, a literal config
+/// value, or refuse an unresolved `{ secret-ref: … }`.
+fn resolve_tls_path(
+    client_name: &str,
+    field: &str,
+    override_path: Option<&str>,
+    configured: Option<&TlsPath>,
+) -> Result<Option<String>, ContextError> {
+    if let Some(path) = override_path {
+        return Ok(Some(path.to_string()));
+    }
+    match configured {
+        None => Ok(None),
+        Some(TlsPath::Literal(path)) => Ok(Some(path.clone())),
+        Some(TlsPath::SecretRef(secret_name)) => Err(ContextError::Config {
+            reason: format!(
+                "http-client.clients.{client_name}.{field} refers to secret `{secret_name}`; \
+                 resolve it with resolve_tls_secret_refs (rust-boot-secrets) and register the \
+                 resulting HttpClients, or let an application-managed HttpClients replace the \
+                 default registry"
+            ),
+        }),
+    }
+}
+
+/// Build the named [`HttpClients`] registry from `http-client.clients.*`,
+/// substituting the TLS file paths in `tls_overrides` for matching client
+/// names. Returns `Ok(None)` when no named clients are configured.
+///
+/// Auto-configuration calls this with an empty override map. An application
+/// that needs TLS paths from a runtime source (for example `rust-boot-secrets`)
+/// resolves them first with [`resolve_tls_secret_refs`], calls this helper, and
+/// registers the returned registry as a concrete leaf — which makes the
+/// `http-client-named` auto-configuration module back off (ADR-0019/ADR-0030).
+pub fn build_named_clients(
+    config: &Config,
+    tls_overrides: &BTreeMap<String, NamedClientTlsPaths>,
+) -> Result<Option<HttpClients>, ContextError> {
     let propagation = propagation_policy(config);
     let http = http_config(config)?;
     if http.clients.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
     let defaults = http.default_settings();
     let mut clients = Vec::with_capacity(http.clients.len());
     for (name, entry) in &http.clients {
+        let override_paths = tls_overrides.get(name);
+        let client_cert = resolve_tls_path(
+            name,
+            "client-cert",
+            override_paths.and_then(|p| p.client_cert.as_deref()),
+            entry.client_cert.as_ref(),
+        )?;
+        let client_key = resolve_tls_path(
+            name,
+            "client-key",
+            override_paths.and_then(|p| p.client_key.as_deref()),
+            entry.client_key.as_ref(),
+        )?;
+        let ca_cert = resolve_tls_path(
+            name,
+            "ca-cert",
+            override_paths.and_then(|p| p.ca_cert.as_deref()),
+            entry.ca_cert.as_ref(),
+        )?;
+
         let settings = entry.settings.merged_over(&defaults);
         let mut b = settings.apply(BootHttpClient::builder().policy(propagation.clone()));
-        match (&entry.client_cert, &entry.client_key) {
+        match (client_cert.as_deref(), client_key.as_deref()) {
             (Some(cert), Some(key)) => {
                 let mut pem = read_tls_file(config, cert, "client certificate")?;
                 pem.push(b'\n');
@@ -220,7 +405,7 @@ fn register_named_clients(
                 })
             }
         }
-        if let Some(ca) = &entry.ca_cert {
+        if let Some(ca) = ca_cert.as_deref() {
             let pem = read_tls_file(config, ca, "CA certificate")?;
             b = b
                 .add_root_certificate_pem(&pem)
@@ -233,7 +418,16 @@ fn register_named_clients(
             HttpClient::new(entry.base_url.clone(), b.build()),
         ));
     }
-    builder.add(Arc::new(HttpClients::new(clients)));
+    Ok(Some(HttpClients::new(clients)))
+}
+
+fn register_named_clients(
+    builder: &mut ContextBuilder,
+    config: &Config,
+) -> Result<(), ContextError> {
+    if let Some(clients) = build_named_clients(config, &BTreeMap::new())? {
+        builder.add(Arc::new(clients));
+    }
     Ok(())
 }
 

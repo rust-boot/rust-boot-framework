@@ -78,6 +78,12 @@
 //! | `cache-moka` | `cache` + Moka in-memory provider | <https://docs.rs/rust-boot-cache> |
 //! | `cache-redis` | `cache` + Redis provider | <https://docs.rs/rust-boot-cache> |
 //! | `cache-valkey` | `cache` + Valkey provider | <https://docs.rs/rust-boot-cache> |
+//! | `secrets` | `rust-boot-secrets` + secret auto-configuration (env/files base, `secret-vault` backend) | <https://docs.rs/rust-boot-secrets> |
+//! | `secrets-aws` | `secrets` + AWS Secrets Manager source | <https://docs.rs/rust-boot-secrets> |
+//! | `secrets-gcp` | `secrets` + Google Secret Manager source | <https://docs.rs/rust-boot-secrets> |
+//! | `secrets-azure` | `secrets` + Azure Key Vault source | <https://docs.rs/rust-boot-secrets> |
+//! | `secrets-vault` | `secrets` + HashiCorp Vault KV v2 source | <https://docs.rs/rust-boot-secrets> |
+//! | `secrets-memory-encryption` | `secrets` + AEAD in-memory encryption | <https://docs.rs/rust-boot-secrets> |
 //! | `test` | `rust-boot-test` (`TestApp`, `mockall`, graph pruning) | <https://docs.rs/rust-boot-test> |
 //! | `test-web` | `test` + `web` + `rust-boot-test/web` (`TestServer`, `web_slice`) | <https://docs.rs/rust-boot-test> |
 //! | `experimental-transactional` | Reserved for future `#[transactional]` macro support (currently a no-op) | — |
@@ -153,6 +159,10 @@ pub static AUTOCONFIGURE_HTTP_CLIENT: fn() = rust_boot_autoconfigure::http_clien
 #[cfg(feature = "cache")]
 #[doc(hidden)]
 pub static AUTOCONFIGURE_CACHE: fn() = rust_boot_autoconfigure::cache_anchor;
+
+#[cfg(feature = "secrets")]
+#[doc(hidden)]
+pub static AUTOCONFIGURE_SECRETS: fn() = rust_boot_autoconfigure::secrets_anchor;
 
 /// Common imports for application code.
 ///

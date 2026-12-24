@@ -132,7 +132,10 @@ pub fn config_overlaying(toml: &str) -> Config {
     // Deliberately *not* in application.yml: pretend secrets, committed on
     // purpose so `/actuator/env` can show key-pattern and URL-userinfo masking.
     // Real credentials belong in the environment, not in a tracked file.
-    let bait = "[secrets]\napi-token = \"demo-token-123\"\n\
+    // `credentials` rather than `secrets`: `secrets.*` is now the rust-boot-secrets
+    // starter's strict config schema (ADR-0030), and the bait only needs a
+    // secret-shaped key for /actuator/env redaction.
+    let bait = "[credentials]\napi-token = \"demo-token-123\"\n\
                 [datasource]\nurl = \"postgres://admin:demo-pw@db.internal/app\"\npassword = \"demo-pw\"";
     let mut builder = Config::builder()
         // Pinned so `cargo run -p web-demo` finds the file from any working

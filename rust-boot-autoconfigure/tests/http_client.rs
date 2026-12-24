@@ -8,8 +8,10 @@
 #[used]
 static ANCHOR: fn() = rust_boot_autoconfigure::http_client_anchor;
 
+use rust_boot_autoconfigure::http_client::{build_named_clients, NamedClientTlsPaths};
 use rust_boot_core::{AppContext, Config, ContextError};
 use rust_boot_http_client::{BootHttpClient, ClientError, HttpClient, HttpClients};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 fn cfg() -> Config {
@@ -221,6 +223,83 @@ fn tls_material_paths_are_validated_at_startup() {
     let err = AppContext::builder().config(cfg).build().unwrap_err();
     assert!(matches!(err, ContextError::Config { .. }), "{err:?}");
     assert!(err.to_string().contains("client certificate"), "{err}");
+}
+
+#[test]
+fn tls_path_overrides_apply_before_file_validation() {
+    let cfg = Config::builder()
+        .no_process_env()
+        .no_process_args()
+        .toml_str(
+            r#"
+            [http-client.clients.payments]
+            base-url = "https://payments.internal"
+            "#,
+        )
+        .build()
+        .unwrap();
+    let mut overrides = BTreeMap::new();
+    overrides.insert(
+        "payments".to_string(),
+        NamedClientTlsPaths {
+            client_cert: Some("certs/override-does-not-exist.crt".into()),
+            client_key: Some("certs/override-does-not-exist.key".into()),
+            ca_cert: None,
+        },
+    );
+    let err = build_named_clients(&cfg, &overrides).unwrap_err();
+    assert!(matches!(err, ContextError::Config { .. }), "{err:?}");
+    assert!(
+        err.to_string().contains("override-does-not-exist.crt"),
+        "{err}"
+    );
+}
+
+#[cfg(feature = "secrets")]
+#[tokio::test]
+async fn secret_ref_tls_paths_resolve_through_secret_manager() {
+    use rust_boot_autoconfigure::http_client::resolve_tls_secret_refs;
+    use rust_boot_secrets::{InMemorySecretManager, SecretRef as SecretLocator, SecretString};
+
+    let cfg = Config::builder()
+        .no_process_env()
+        .no_process_args()
+        .toml_str(
+            r#"
+            [http-client.clients.payments]
+            base-url = "https://payments.internal"
+            client-cert = { secret-ref = "client-cert" }
+            client-key = { secret-ref = "client-key" }
+            ca-cert = { secret-ref = "ca-cert" }
+            "#,
+        )
+        .build()
+        .unwrap();
+
+    let secret = |value: &str| SecretString::new(value.to_string().into_boxed_str());
+    let secrets = InMemorySecretManager::with_secrets([
+        (
+            SecretLocator::new("client-cert"),
+            secret("certs/client.crt"),
+        ),
+        (SecretLocator::new("client-key"), secret("certs/client.key")),
+        (SecretLocator::new("ca-cert"), secret("certs/ca.crt")),
+    ]);
+
+    // The synchronous builder refuses an unresolved secret-ref instead of
+    // silently dropping TLS material.
+    let err = build_named_clients(&cfg, &BTreeMap::new()).unwrap_err();
+    assert!(
+        err.to_string().contains("refers to secret `client-cert`"),
+        "{err}"
+    );
+
+    let overrides = resolve_tls_secret_refs(&cfg, &secrets).await.unwrap();
+    let paths = &overrides["payments"];
+    assert_eq!(paths.client_cert.as_deref(), Some("certs/client.crt"));
+    assert_eq!(paths.client_key.as_deref(), Some("certs/client.key"));
+    assert_eq!(paths.ca_cert.as_deref(), Some("certs/ca.crt"));
+    assert_eq!(overrides.len(), 1);
 }
 
 #[test]

@@ -276,10 +276,10 @@ async fn env_redacts_key_patterns_and_url_userinfo() {
     let resp = app().await.get("/actuator/env").send().await;
     assert_eq!(resp.status_code(), 200);
     let v = resp.json_value();
-    // A key matching a secret pattern masks its WHOLE subtree, so `secrets` is a
-    // string here rather than a table whose child got masked (`api-token`
+    // A key matching a secret pattern masks its WHOLE subtree, so `credentials`
+    // is a string here rather than a table whose child got masked (`api-token`
     // matched too, but its parent already folded). Fail-safe by design.
-    assert_eq!(v["secrets"], "[REDACTED]", "{v}");
+    assert_eq!(v["credentials"], "[REDACTED]", "{v}");
     assert_eq!(v["datasource"]["password"], "[REDACTED]");
     let url = v["datasource"]["url"].as_str().unwrap();
     assert_eq!(url, "postgres://***@db.internal/app", "{url}");

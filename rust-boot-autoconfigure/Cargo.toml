@@ -14,6 +14,7 @@ serde = { workspace = true }
 rust-boot-core = { workspace = true }
 rust-boot-http-client = { workspace = true, optional = true }
 rust-boot-cache = { workspace = true, optional = true }
+rust-boot-secrets = { workspace = true, optional = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["net", "time"] }
@@ -36,6 +37,14 @@ cache = ["dep:rust-boot-cache"]
 cache-moka = ["cache", "rust-boot-cache/moka"]
 cache-redis = ["cache", "rust-boot-cache/redis"]
 cache-valkey = ["cache", "rust-boot-cache/valkey"]
+# Secret management (ADR-0030): `secrets` is the boundary; one feature per
+# provider/encryption mode so cloud SDKs stay opt-in.
+secrets = ["dep:rust-boot-secrets"]
+secrets-aws = ["secrets", "rust-boot-secrets/aws"]
+secrets-gcp = ["secrets", "rust-boot-secrets/gcp"]
+secrets-azure = ["secrets", "rust-boot-secrets/azure"]
+secrets-vault = ["secrets", "rust-boot-secrets/vault"]
+secrets-memory-encryption = ["secrets", "rust-boot-secrets/memory-encryption"]
 
 [package.metadata.docs.rs]
 all-features = true

@@ -47,8 +47,8 @@ git_release_enable = false
 # enable every feature on the baseline package.
 [[package]]
 name = "rust-boot-autoconfigure"
-semver_check_features = [[], ["http-client"]]
+semver_check_features = [[], ["http-client"], ["secrets"]]
 
 [[package]]
 name = "rust-boot-framework"
-semver_check_features = [[], ["http-client"]]
+semver_check_features = [[], ["http-client"], ["secrets"]]

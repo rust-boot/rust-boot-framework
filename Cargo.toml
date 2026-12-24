@@ -22,6 +22,7 @@ members = [
     "rust-boot-actuator",
     "rust-boot-messaging",
     "rust-boot-cache",
+    "rust-boot-secrets",
     "rust-boot-test",
     "examples/hello-world",
     "examples/web-demo",
@@ -33,12 +34,11 @@ members = [
 version = "0.4.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-# MSRV is *derived*, not aspirational: `sqlx 0.9.1` (used by `sea-orm 2` and the
-# sqlx data adapter) and `sea-orm 2.0.4` both declare
-# `rust-version = "1.94.0"`, which is the highest floor in the resolved graph
-# (diesel-async 0.10 asks for 1.88). The 1.94 floor also clears the SQLite and
-# RSA advisories that the old sqlx 0.8 line pinned (cargo audit).
-rust-version = "1.94"
+# MSRV is *derived*, not aspirational: `secret-vault 3.4.0` (ADR-0030, the
+# `rust-boot-secrets` boundary) declares `rust-version = "1.99"`, which is the
+# highest floor in the resolved graph (sqlx/sea-orm ask for 1.94; the 1.94
+# floor also cleared the SQLite/RSA advisories pinned by old sqlx 0.8).
+rust-version = "1.99"
 authors = ["Saurabh Suman"]
 repository = "https://github.com/rust-boot/rust-boot-framework"
 
@@ -99,7 +99,7 @@ secrecy = { version = "0.10", features = ["serde"] }
 subtle = "2"
 # JWT verification is opt-in (`rust-boot-security` feature `jwt`). `rust_crypto`
 # is the pure-Rust provider (no aws-lc/CMake in the build); 12.x's MSRV is 1.88,
-# below the workspace's 1.94.
+# below the workspace's 1.99.
 jsonwebtoken = { version = "12", default-features = false, features = ["use_pem", "rust_crypto"] }
 base64 = "0.22"
 
@@ -108,6 +108,14 @@ base64 = "0.22"
 moka = { version = "0.12", default-features = false, features = ["future"] }
 redis = { version = "1.8", default-features = false, features = ["tokio-comp", "connection-manager"] }
 valkey-glide = "0.10"
+
+# ---- secret management (ADR-0030) ----
+# Exact pins: secret-vault's own README asks for audited versions; re-audit before
+# bumping. Provider SDK features are opt-in in `rust-boot-secrets`.
+secret-vault = { version = "=3.4.0", default-features = false }
+secret-vault-value = { version = "=1.0.4", features = ["hex"] }
+aws-sdk-secretsmanager = "1"
+azure_core = "1.1"
 
 # ---- misc ----
 thiserror = "2"
@@ -138,4 +146,5 @@ rust-boot-data-sqlx = { path = "rust-boot-data-sqlx", version = "0.4.0" }
 rust-boot-actuator = { path = "rust-boot-actuator", version = "0.4.0" }
 rust-boot-messaging = { path = "rust-boot-messaging", version = "0.4.0" }
 rust-boot-cache = { path = "rust-boot-cache", version = "0.4.0" }
+rust-boot-secrets = { path = "rust-boot-secrets", version = "0.4.0" }
 rust-boot-test = { path = "rust-boot-test", version = "0.4.0" }

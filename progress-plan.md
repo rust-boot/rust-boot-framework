@@ -1,6 +1,6 @@
 # rust-boot — Progress & Plan
 
-> **Last updated:** 2026-12-23
+> **Last updated:** 2026-12-25
 > **Repo:** `/Users/saurabhsuman/Documents/Idea/code/rust-boot`
 > **State:** Increments 1–12 green and committed. 6a: data boundary +
 > `TxState` guard + SeaORM/sqlx; 7: `BootHttpClient`; 8: observability
@@ -67,6 +67,15 @@
 > set, and per-downstream clients (`http-client.clients.<name>.*`: base URL,
 > transport settings, TLS material by file path) reachable through an
 > `HttpClients` registry that hands out ready-to-call handles.
+> **Secret management (2026-12-25, ADR-0030, shipped):** `rust-boot-secrets`
+> integrates `secret-vault 3.4.0` as an infrastructure component of configuration
+> management. `SecretManager` + `SecretRef` + the existing `SecretString`; secret
+> values never enter `Config`/Figment, and `rust-boot-core` never depends on
+> `secret-vault`. Auto-configuration registers `dyn SecretManager + Send + Sync`
+> and backs off on an app manager; `SecretVaultLifecycle` warms up and refreshes in
+> `AppContext::start`/`stop`. Base providers are env/files; AWS/GCP/Azure/Vault
+> and AEAD memory encryption are opt-in Cargo features. Workspace MSRV is now
+> **1.99** (the `secret-vault 3.4.0` floor).
 
 This document is the working plan. It records what exists, what is half-finished, and the
 ordered path forward. Design sources of truth remain `docs/hld/`, `docs/lld/`, and
@@ -89,7 +98,7 @@ Non-negotiable architecture decisions already made:
 | Transactions | Explicit guard in v1; `#[transactional]` macro experimental, feature-gated (ADR-0002/0018) — guard shipped in 6a, macro deferred to 6b |
 | Context | `RequestContext`/`ContextCarrier` in core, **HTTP-free** (ADR-0006/0016) |
 | Child tasks | `BootTask::spawn` is the only sanctioned propagation primitive (ADR-0009) |
-| Secrets | `secrecy::SecretString`, no log/serialize leaks (ADR-0013) |
+| Secrets | `secrecy::SecretString`, no log/serialize leaks (ADR-0013); external secrets via `rust-boot-secrets` over `secret-vault` (`SecretManager`/`SecretRef`), never merged into `Config` (ADR-0030) |
 | Validation | Compile-time best effort **plus mandatory startup backstop** (ADR-0014) |
 
 **Definition of done per increment:** code + unit/integration tests + example
@@ -102,27 +111,31 @@ metadata, rustdoc, and MSRV) + commit.
 
 ## 2. Repository snapshot
 
-- Cargo workspace with **19 members** (15 crates + 4 examples: `hello-world`,
+- Cargo workspace with **20 members** (16 crates + 4 examples: `hello-world`,
   `web-demo`, `sample-rust-boot`, `session-demo`), centralized
   `[workspace.dependencies]` in the root `Cargo.toml`.
-- Docs complete: 4 analysis docs, 4 HLD docs, **26 ADRs** (indexed, with a
-  divergence log, in `docs/decisions/README.md`), 9 LLD docs + index (all nine
-  reconciled against shipped code), per-increment plans in `docs/plans/`.
-- **Build/release infrastructure** (increment 13): `ci.sh` — the single definition
-  of green (12 gates: fmt, clippy `-D warnings`, tests, 19-combination feature
-  matrix with every crate checked standalone, the data-starter exclusion negative
-  check, `cargo package` metadata lint, license presence, rustdoc
+- Docs complete: 4 analysis docs, 5 HLD docs (`01`–`04` plus `05-secret-management`),
+  **30 ADRs** (indexed, with a divergence log, in `docs/decisions/README.md`),
+  11 LLD docs + index (all reconciled against shipped code), per-increment plans in
+  `docs/plans/`.
+- **Build/release infrastructure** (increment 13, extended): `ci.sh` — the single
+  definition of green (12 gates: fmt, clippy `-D warnings`, tests, 33-combination
+  feature matrix with every crate checked standalone, the data-starter exclusion
+  negative check, `cargo package` metadata lint, license presence, rustdoc
   `-D warnings`, MSRV, optional live smoke) — plus `.github/workflows/ci.yml`
   calling it and an MSRV job that reads `rust-version` from `Cargo.toml`.
   `LICENSE-MIT` / `LICENSE-APACHE` present (Apache text checksum-verified against
-  apache.org); `[workspace.package]` carries `rust-version = "1.89"` (verified on
-  1.89), authors/repository/homepage/documentation, inherited by all 15 crates;
-  `publish = false` on the examples and the `data-diesel` stub.
+  apache.org); `[workspace.package]` carries `rust-version = "1.99"` (required by
+  `secret-vault 3.4.0`, ADR-0030), authors/repository/homepage/documentation,
+  inherited by all 16 crates; `publish = false` on the examples and the
+  `data-diesel` stub.
 - Real code lives in `rust-boot-core`, `rust-boot-macros`, `rust-boot-web`,
   `rust-boot-autoconfigure`, `rust-boot-data` + `data-seaorm`/`data-sqlx`,
   `rust-boot-http-client`, `rust-boot-observability`, `rust-boot-security`,
   `rust-boot-actuator`, `rust-boot-messaging` (contract + dummy transport),
-  `rust-boot-test` (slice/mock harness), the `rust-boot-framework` umbrella, and
+  `rust-boot-cache` (cache abstraction + providers), `rust-boot-secrets`
+  (`SecretManager` over `secret-vault`), `rust-boot-test` (slice/mock harness), the
+  `rust-boot-framework` umbrella, and
   `examples/{hello-world,web-demo,sample-rust-boot,session-demo}`.
   **`rust-boot-data-diesel` is the only remaining stub** (deferred indefinitely
   per ADR-0017's sequencing note).
@@ -895,27 +908,107 @@ guards** ship; pointcut-style method security remains out of scope.
       `cargo fmt`, `clippy -D warnings`, and `cargo test --workspace` green
       (406 tests).
 
+### Increment 19 — Secret management (`rust-boot-secrets`, ADR-0030) ✅ (2026-12-25)
+
+Closes the design+implementation path for issue #4 with `secret-vault 3.4.0` as the
+backend, keeping secrets out of ordinary configuration (ADR-0030, HLD-05, LLD-11).
+
+- [x] **New `rust-boot-secrets` boundary crate** (`Cargo.toml` member; umbrella
+      `secrets` feature + `secrets-aws`, `secrets-gcp`, `secrets-azure`,
+      `secrets-vault`, `secrets-memory-encryption`):
+      - `SecretRef` (non-sensitive locator; string or `{ secret-ref: … }` mapping,
+        optional `version`/`namespace`/`required`/`auto-refresh`/`allow-in-snapshots`);
+      - `SecretManager` object-safe async trait (`get`/`require`/`refresh`/`warm_up`/
+        `start_auto_refresh`/`stop_auto_refresh`/`registered_refs`);
+      - `SecretString` is the existing `rust_boot_core::SecretString` (ADR-0013);
+      - `SecretError` with `NotFound`, `NotUtf8`, `InvalidRef`, `Config`, `Vault`;
+      - `InMemorySecretManager` for deterministic tests/`TestApp::replace_dyn`.
+- [x] **`secret-vault` adapter** (`SecretVaultManager`): pinned
+      `secret-vault = "=3.4.0"` and `secret-vault-value = "=1.0.4"`; type-erased
+      `SharedSource` + `BoxedEncryption` over one concrete
+      `SecretVault<SharedSource, BoxedEncryption>`; lazy `OnceCell` initialization so
+      async source constructors (AWS/GCP) never touch the sync `AutoConfigureFn`;
+      `RwLock` + `refresh_lock`; `add_secret_ref` + `refresh_only_not_present` for
+      lazily requested refs (rolled back when a new ref fails to load);
+      `into_secret_string` rejects non-UTF-8 with `NotUtf8`.
+- [x] **Providers/encryption**: base env (`InsecureEnvSource`) + files (`FilesSource`,
+      relative `root-path` resolved against `Config::dir()`); `aws` (async source +
+      optional region), `gcp` (`gcp-secretmanager` + `gcp-tls-roots`), `vault`
+      (`VAULT_*` env + optional mount/read-metadata), `azure` (`azure-keyvault` +
+      application-supplied `TokenCredential` through
+      `SecretVaultManager::with_azure_credential`); `memory-encryption` uses
+      `secret-vault/rustcrypto` (`SecretVaultAeadEncryption::<RustCrypto>`).
+- [x] **Configuration** `secrets.*` (`#[config(prefix = "secrets", strict)]`):
+      `provider` (default `env`), `encryption` (default `none`), `refs`,
+      `refresh-interval-secs`, `eager-refresh` (default true), plus per-provider
+      sections; provider-specific validation is fail-fast (`aws.account-id`,
+      `gcp.project-id`, `azure.vault-url`).
+- [x] **Auto-configuration** `rust-boot-autoconfigure/src/secrets.rs`: module
+      `rust-boot:autoconfigure:secrets` at order `50` (before cache 150 / http-client
+      200), provides/backs off on `dyn SecretManager + Send + Sync`; feature-aware
+      `ContextError::Config` when a selected provider/encryption is not compiled in.
+      `SecretVaultLifecycle` (`#[component(lifecycle)]`) warms up and starts/stops the
+      periodic refresher in `AppContext::start`/`stop`; lazy `get` keeps correctness
+      independent of hook order. Umbrella hidden anchor
+      `AUTOCONFIGURE_SECRETS`.
+- [x] **Workspace MSRV** moved from `1.94` to `1.99` in `[workspace.package]`
+      (`secret-vault 3.4.0`'s declared floor); README housekeeping updated; CI reads
+      the value from `Cargo.toml`. `ci.sh` packaging/matrix/test lists include
+      `rust-boot-secrets` and the secrets feature combinations.
+- [x] **Tests** (no cloud network needed): 14 unit tests in `rust-boot-secrets`
+      (`config`, `secret`, `memory`), 9 integration tests
+      (`tests/manager.rs`: mock source, missing required/optional, non-UTF-8, relative
+      files root, manual refresh/rotation, auto-refresh with `auto_refresh` refs,
+      AEAD round-trip or feature-off config error, lifecycle start/stop,
+      `TestApp::replace_dyn`), and 6 integration tests in `rust-boot-autoconfigure`
+      (`tests/secrets.rs`: default registration, config refs, app-manager back-off,
+      strict config, feature-off errors, AWS account-id validation under feature).
+- [x] **Sample integration** (`examples/sample-rust-boot`): `application.yml` keeps
+      the user-facing shape
+      `http-client.clients.downstream-mtls.{client-cert,client-key,ca-cert}:
+      { secret-ref: <name> }` and declares `secrets.provider: files`,
+      `secrets.files.root-path: secrets`, `secrets.refs`. `secrets/` FileSource files
+      supply the values (`certs/client.crt`, `certs/client.key`, `certs/ca.crt`).
+      `rust-boot-autoconfigure::http_client` gained public `TlsPath`,
+      `NamedClientTlsPaths`, `resolve_tls_secret_refs` and `build_named_clients`;
+      `src/lib.rs` resolves the refs through `SecretManager`, builds the named
+      registry with the resolved paths, and registers it so the `http-client-named`
+      module backs off. Dockerfile copies `/app/secrets` and compose mounts the demo
+      PKI at `/app/certs`. Sample tests assert the three config fields are
+      `TlsPath::SecretRef(...)`, the manager resolves the three values, and the
+      registry builds.
+- [x] **Docs**: ADR-0030, HLD-05, LLD-11, LLD-07 helper note, ADR index, LLD index,
+      HLD-01 crate layout/graph, sample README/ARCHITECTURE, README.
+- [ ] **Deferred** (recorded in ADR-0030 / HLD-05 §11): `#[secret_ref]` resolved
+      `SecretString` config fields (needs an async pre-build phase), binary secret
+      values, KMS envelope encryption, Azure `azure_identity` convenience wiring,
+      actuator secret metadata/health indicator.
+
 ### Security enhancement roadmap (issue #7, Phase 2+)
 
 Source of truth: `docs/plans/security-enhancement-issue-7.md` (phased ledger +
 logical ADR map). Phase 1 is complete; the remaining requirements, in dependency
 order. ADR numbers are provisional until written.
 
-- [ ] **OIDC RP login flow** (ADR next free; cache took 0028): discovery, code + PKCE, state/nonce,
+- [ ] **OIDC RP login flow** (ADR 0031 provisional; 0028/0029 are cache, 0030 is secrets): discovery, code + PKCE, state/nonce,
       logout, and the session/OIDC auto-configuration module. `LLD-09` stays the
       home until it lands; split `LLD-10` afterwards.
 - [ ] **Session store persistence** (amend ADR-0022, or a new ADR if shipped
       in-tree): SQLx/SeaORM store, table schema/migration hook, atomic `touch`,
       expired-row sweep. The trait stays in `rust-boot-security`.
-- [ ] **Multi-scheme authentication** (ADR-0029): ordered
+- [ ] **Multi-scheme authentication** (ADR 0032 provisional): ordered
       `CompositeAuthenticator` chain + `ApiKeyAuthenticator` (constant-time
       hashed keys, `SecretString` config).
 - [ ] **Multi-issuer JWT** (amend ADR-0020): `iss → key source` map replacing
       "exactly one key source".
-- [ ] **Remote token strategies** (ADR-0030): OAuth2 introspection (RFC 7662)
+- [ ] **Remote token strategies** (ADR 0033 provisional): OAuth2 introspection (RFC 7662)
       and DPoP (RFC 9449), sharing `BootHttpClient` + secrets + TTL cache.
-- [ ] **Resource-level authorization** (ADR-0031): typed `ResourceAuthorizer`
+- [ ] **Resource-level authorization** (ADR 0034 provisional): typed `ResourceAuthorizer`
       (BOLA) via `register_dyn`, no SpEL; closes LLD-06's open row.
+
+> **ADR renumbering 2026-12-25:** ADR-0028/0029 are the cache boundary/macros and
+> ADR-0030 is secret management, so the provisional numbers for the security backlog
+> above are now 0031–0034 (see `docs/plans/security-enhancement-issue-7.md`).
 
 ---
 
@@ -941,7 +1034,9 @@ order. ADR numbers are provisional until written.
    `Config` by `harden_router`, because a `linkme` descriptor can be dropped
    from a downstream binary; do not "fix" it back to `#[config]`.
 8. **Secrets**: `SecretString`, redacted `Debug`, no serialization; never log config or
-   request context wholesale.
+   request context wholesale. With `rust-boot-secrets` (ADR-0030), secret values never
+   enter `Config`/Figment and `rust-boot-core` never depends on `secret-vault`; config
+   carries `SecretRef` locators only and values are read through `SecretManager`.
 9. **Tests use explicit config**: prefer `rust_boot_test::TestApp::new()` (isolated by
    construction) or `Config::builder().no_files().no_process_env().no_process_args()`.
 10. **Entry points return a status; they never call `std::process::exit`**
@@ -969,7 +1064,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo doc --no-deps --workspace --document-private-items   # RUSTDOCFLAGS=-D warnings
-rustup run 1.89 cargo check --workspace --all-targets      # MSRV job
+rustup run 1.99 cargo check --workspace --all-targets      # MSRV job
 
 # end-to-end samples (Ctrl-C to shut down; expect exit 0)
 cargo run -p hello-world
@@ -988,12 +1083,13 @@ cargo test -p rust-boot-macros --test main_exit   # → the Drop-order lock
 #   curl localhost:3000/orders/nope     # 400 application/problem+json (ProblemLayer)
 ```
 
-Current expected state: `./ci.sh --live` is green end to end — 12 gates, 19 feature
+Current expected state: `./ci.sh --live` is green end to end — 12 gates, 33 feature
 combinations checked standalone, the data-starter exclusion negative check, packaging
-metadata, rustdoc, MSRV **1.89 verified**, and the live demo smoke. Workspace tests:
-**412** (2026-12-23, includes the session/CSRF, web-hardening, audit, request-deadline and named-client suites). Libraries *and* test targets are clippy-clean under `-D warnings` (the old
-`new_without_default` noise in `rust-boot-macros` fakes was silenced with a stated
-reason, not tolerated).
+metadata, rustdoc, MSRV **1.99 verified**, and the live demo smoke. Workspace tests:
+**481** (2026-12-25, includes the session/CSRF, web-hardening, audit, request-deadline,
+named-client, cache, secret-management and sample secret-wiring suites). Libraries *and* test targets are
+clippy-clean under `-D warnings` (the old `new_without_default` noise in
+`rust-boot-macros` fakes was silenced with a stated reason, not tolerated).
 
 ---
 
@@ -1075,7 +1171,8 @@ reason, not tolerated).
    `application.yml` before `init`. Tests: parser units, scoped-subscriber
    render, strict-config binding.
 7. **Security track (issue #7):** Phase 1 shipped (sessions/CSRF ADR-0022, web
-   hardening ADR-0023, audit ADR-0024). Next is Phase 2 OIDC (next free ADR; 0028 is caching); run the
+   hardening ADR-0023, audit ADR-0024). Next is Phase 2 OIDC (ADR 0031 provisional;
+   0028/0029 are cache, 0030 is secrets); run the
    full `./ci.sh` before merging. Ledger + ADR map:
    `docs/plans/security-enhancement-issue-7.md`.
 8. **DONE (2026-12-23) — caching starter (issue #6)** (ADR-0028, ADR-0029,
@@ -1087,3 +1184,11 @@ reason, not tolerated).
    expression, `ttl_secs`, `all_entries`); sample-rust-boot caches item reads
    and invalidates on writes. Declarative `#[caching]`, metrics and an actuator
    `/caches` endpoint remain follow-ups.
+9. **DONE (2026-12-25) — secret manager support (issue #4)** (ADR-0030, HLD-05,
+   LLD-11): `rust-boot-secrets` boundaries (`SecretManager`, `SecretRef`,
+   `SecretVaultManager`, `InMemorySecretManager`), `secret-vault = 3.4.0`
+   adapter with env/files base sources plus optional AWS/GCP/Azure/Vault and AEAD
+   memory encryption features, `rust-boot-autoconfigure::secrets` (order 50,
+   back-off on app manager), and `SecretVaultLifecycle`. Workspace MSRV moved to
+   1.99. `#[secret_ref]` resolved config fields, binary secret values, KMS
+   envelope encryption and actuator secret endpoints remain deferred.

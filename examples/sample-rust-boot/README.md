@@ -92,8 +92,8 @@ then as `admin` to delete.
 | Controller methods | `controllers.rs` | `#[pre_authorize("isAuthenticated()")]`, `hasAnyRole('acme-user','acme-admin')`, delete `hasRole('acme-admin')` |
 | Service methods | `service.rs` | same role checks, independently enforced on the `Principal` |
 | JWT validation | `auth.rs` | JWKS signature + `exp`/`nbf` + issuer via `JwtAuthenticator`, then `azp`/`typ` token binding |
-| JWT relay | `downstream.rs` | the framework propagator injects correlation/trace/whitelisted attributes; the bearer only when `context.propagation.authorization` allows the host |
-| mTLS | `downstream.rs` | client cert/key from `certs/`, CA from `certs/ca.crt` |
+| JWT relay | `service.rs` + `http-client` | the framework propagator injects correlation/trace/whitelisted attributes; the bearer only when `context.propagation.authorization` allows the host |
+| mTLS | `lib.rs` + `http-client` + `rust-boot-secrets` | client cert/key paths and CA path are read from `secrets/*` through the FileSource (`secrets.provider: files`) and applied to `downstream-mtls` before the registry is built |
 
 ## API
 
@@ -214,6 +214,21 @@ framework's env prefix with `__` nesting (`RUST_BOOT_APP__SECURITY__ISSUER=…`)
 The `http-client` section is the exception: its prefix is hyphenated, which an
 env var cannot address, so compose overrides it with CLI arguments
 (`--http-client.clients.<name>.<key>=…`).
+The mTLS TLS material paths (`client-cert`, `client-key`, `ca-cert`) are written as
+secret references under `http-client.clients.downstream-mtls`:
+```yaml
+client-cert:
+  secret-ref: client-cert
+client-key:
+  secret-ref: client-key
+ca-cert:
+  secret-ref: ca-cert
+```
+`rust-boot-secrets` reads the values from `secrets/*` through the FileSource
+(`secrets.provider: files`, `secrets.files.root-path: secrets`).
+`resolve_tls_secret_refs` resolves those references and `build_named_clients` applies
+the resolved paths in `src/lib.rs` before the named-client registry is registered
+(which makes the `http-client-named` auto-configuration back off).
 
 | Variable | Default (compose) | Meaning |
 | --- | --- | --- |
@@ -223,8 +238,9 @@ env var cannot address, so compose overrides it with CLI arguments
 | `RUST_BOOT_APP__SECURITY__TOKEN_TYPE` | `Bearer` | expected `typ`; rejects ID tokens |
 | `--http-client.clients.downstream-jwt.base-url` (CLI) | `http://downstream-jwt:8081` | JWT-only downstream |
 | `--http-client.clients.downstream-mtls.base-url` (CLI) | `https://downstream-mtls:8443` | mTLS downstream |
-| `--http-client.clients.downstream-mtls.client-cert` / `.client-key` (CLI) | `/certs/client.crt` / `.key` | client identity |
-| `--http-client.clients.downstream-mtls.ca-cert` (CLI) | `/certs/ca.crt` | trust anchor for the downstream TLS connection |
+| `secrets/client-cert` (FileSource) | `certs/client.crt` | client certificate path resolved by `SecretManager` |
+| `secrets/client-key` (FileSource) | `certs/client.key` | client private-key path resolved by `SecretManager` |
+| `secrets/ca-cert` (FileSource) | `certs/ca.crt` | trust-anchor path resolved by `SecretManager` |
 | `RUST_BOOT_APP__DATABASE__URL` | `sqlite:///data/acme.db?mode=rwc` | SQLite location (named volume `acme-rust-data`) |
 | `RUST_BOOT_DATA__MIGRATE_ON_START` | `true` | run the SeaORM migration at startup |
 | `RUST_BOOT_CONTEXT__PROPAGATION__CORRELATION__ENABLED` | `true` | propagate the correlation id to downstreams |
@@ -244,7 +260,11 @@ verified.
 .
 ├── docker-compose.yml
 ├── Dockerfile                  # backend image (build context: workspace root)
-├── application.yml             # backend config
+├── application.yml             # backend config (incl. secrets.provider: files)
+├── secrets/                    # FileSource values for the mTLS secret-ref locators
+│   ├── client-cert             # certs/client.crt
+│   ├── client-key              # certs/client.key
+│   └── ca-cert                 # certs/ca.crt
 ├── certs/                      # demo PKI + generate-certs.sh
 ├── keycloak/realm-export.json   # realm acme: users, roles, public PKCE client
 ├── src/                        # rust-boot backend
@@ -254,7 +274,6 @@ verified.
 │   ├── auth.rs                 # Keycloak roles → Principal over JwtAuthenticator
 │   ├── controllers.rs          # #[controller] + #[pre_authorize] routes
 │   ├── service.rs              # service-layer authorization + business logic
-│   ├── downstream.rs           # JWT-relay HTTP clients (+ mTLS identity)
 │   ├── dto.rs                  # validated request/response types
 │   ├── model.rs                # SeaORM entity + migration
 │   ├── health.rs               # actuator health indicators

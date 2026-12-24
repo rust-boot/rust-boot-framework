@@ -1,0 +1,42 @@
+[package]
+name = "rust-boot-secrets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/rust-boot-secrets"
+description = "Secret management boundary backed by secret-vault (ADR-0030)."
+
+[dependencies]
+async-trait = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
+tracing = { workspace = true }
+
+rust-boot-core = { workspace = true }
+
+secret-vault = { workspace = true }
+secret-vault-value = { workspace = true }
+
+azure_core = { workspace = true, optional = true }
+aws-sdk-secretsmanager = { workspace = true, optional = true }
+
+[dev-dependencies]
+rust-boot-test = { workspace = true }
+
+[features]
+default = []
+
+# Provider SDKs (ADR-0030 §5). The base build always has env + files sources.
+aws = ["secret-vault/aws-secretmanager", "dep:aws-sdk-secretsmanager"]
+gcp = ["secret-vault/gcp-secretmanager", "secret-vault/gcp-tls-roots"]
+azure = ["secret-vault/azure-keyvault", "dep:azure_core"]
+vault = ["secret-vault/hashicorp-vault"]
+memory-encryption = ["secret-vault/rustcrypto"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

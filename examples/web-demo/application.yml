@@ -72,7 +72,7 @@ context:
       allowed-hosts:
         - "127.0.0.1"
 
-# NOTE: `[secrets]` and `[datasource]` deliberately live in code
+# NOTE: `[credentials]` and `[datasource]` deliberately live in code
 # (`config_overlaying`), not here. They are fake values that exist only so
 # `/actuator/env` can demonstrate key-pattern and URL-userinfo redaction, and
 # committing even pretend secrets to a config file is the habit this is meant
