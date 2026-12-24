@@ -1,0 +1,130 @@
+# Performance-testing stack for examples/sample-rust-boot.
+#
+# Separate from examples/sample-rust-boot/docker-compose.yml on purpose:
+# the perf harness runs the backend NATIVELY (so profilers can attach to one
+# PID) and only starts the supporting services here: Keycloak (JWKS + token
+# issuer) and the two downstream mocks.
+#
+# Usage (from the repository root):
+#   docker compose -f perf/docker-compose.perf.yml up -d --build
+#   docker compose -f perf/docker-compose.perf.yml --profile container up -d --build
+#   docker compose -f perf/docker-compose.perf.yml down -v
+#
+# Host ports match examples/sample-rust-boot/application.yml defaults, so the
+# native backend talks to localhost:8081 (Keycloak), localhost:8082
+# (downstream-jwt) and localhost:8443 (downstream-mtls) with no overrides.
+# Stop the sample's own compose stack first if it is using the same ports.
+
+name: acme-sample-rust-perf
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: acme-perf-keycloak
+    command: ["start-dev", "--import-realm", "--http-enabled=true", "--hostname-strict=false"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "8081:8080"
+    volumes:
+      - ../examples/sample-rust-boot/keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+    networks:
+      - acme-perf-net
+
+  downstream-jwt:
+    build: ../examples/sample-rust-boot/downstream/jwt-service
+    container_name: acme-perf-downstream-jwt
+    environment:
+      PORT: "8081"
+      SERVICE_NAME: "downstream-jwt"
+      JWKS_URL: "http://keycloak:8080/realms/acme/protocol/openid-connect/certs"
+      ISSUER: "http://localhost:8081/realms/acme"
+    ports:
+      - "8082:8081"
+    depends_on:
+      keycloak:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://localhost:8081/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - acme-perf-net
+
+  downstream-mtls:
+    build: ../examples/sample-rust-boot/downstream/mtls-service
+    container_name: acme-perf-downstream-mtls
+    environment:
+      PORT: "8443"
+      SERVICE_NAME: "downstream-mtls"
+      JWKS_URL: "http://keycloak:8080/realms/acme/protocol/openid-connect/certs"
+      ISSUER: "http://localhost:8081/realms/acme"
+      TLS_KEY: "/certs/downstream-mtls.key"
+      TLS_CERT: "/certs/downstream-mtls.crt"
+      TLS_CA: "/certs/ca.crt"
+    ports:
+      - "8443:8443"
+    volumes:
+      - ../examples/sample-rust-boot/certs:/certs:ro
+    depends_on:
+      keycloak:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"process.env.NODE_TLS_REJECT_UNAUTHORIZED='0'; fetch('https://localhost:8443/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - acme-perf-net
+
+  # Optional container-fidelity variant of the backend (not used in the
+  # native profiling workflow). Published on 8085 like the sample compose,
+  # so BASE_URL=http://localhost:8085 when driving it.
+  backend:
+    profiles: ["container"]
+    build:
+      context: ../..
+      dockerfile: examples/sample-rust-boot/Dockerfile
+    container_name: acme-perf-backend
+    environment:
+      RUST_BOOT_APP__DATABASE__URL: "sqlite:///data/acme.db?mode=rwc"
+      RUST_BOOT_APP__SECURITY__ISSUER: "http://localhost:8081/realms/acme"
+      RUST_BOOT_APP__SECURITY__JWK_SET_URI: "http://keycloak:8080/realms/acme/protocol/openid-connect/certs"
+      RUST_BOOT_APP__DOWNSTREAM__JWT__BASE_URL: "http://downstream-jwt:8081"
+      RUST_BOOT_APP__DOWNSTREAM__MTLS__BASE_URL: "https://downstream-mtls:8443"
+      RUST_BOOT_APP__DOWNSTREAM__MTLS__CLIENT_CERT: "/certs/client.crt"
+      RUST_BOOT_APP__DOWNSTREAM__MTLS__CLIENT_KEY: "/certs/client.key"
+      RUST_BOOT_APP__DOWNSTREAM__MTLS__CA_CERT: "/certs/ca.crt"
+      RUST_BOOT_DATA__MIGRATE_ON_START: "true"
+    ports:
+      - "8085:8080"
+    volumes:
+      - acme-perf-data:/data
+      - ../examples/sample-rust-boot/certs:/certs:ro
+    depends_on:
+      keycloak:
+        condition: service_started
+      downstream-jwt:
+        condition: service_started
+      downstream-mtls:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 15s
+    networks:
+      - acme-perf-net
+
+volumes:
+  acme-perf-data:
+
+networks:
+  acme-perf-net:
+    driver: bridge

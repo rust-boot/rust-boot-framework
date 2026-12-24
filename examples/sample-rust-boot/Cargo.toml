@@ -38,6 +38,12 @@ reqwest = { workspace = true }
 anyhow = { workspace = true }
 tracing = { workspace = true }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+# Optional heap profiler for the performance-testing harness (`perf/`).
+# Build with `--features dhat-heap`; writes dhat-heap.json on graceful shutdown.
+dhat = { version = "0.3", optional = true }
+
+[features]
+dhat-heap = ["dep:dhat"]
 
 [dev-dependencies]
 jsonwebtoken = { workspace = true }

@@ -4,8 +4,21 @@ use std::sync::Arc;
 
 use rust_boot_core::AppContext;
 
+// Heap profiler for the perf harness (perf/README.md). Only linked with
+// `--features dhat-heap`; zero cost in normal builds.
+#[cfg(feature = "dhat-heap")]
+#[global_allocator]
+static ALLOC: dhat::Alloc = dhat::Alloc;
+
 #[tokio::main]
 async fn main() -> std::process::ExitCode {
+    // Written on graceful shutdown (Ctrl-C). `DHAT_OUT` selects the file path.
+    #[cfg(feature = "dhat-heap")]
+    let _dhat = {
+        let out = std::env::var("DHAT_OUT").unwrap_or_else(|_| "dhat-heap.json".to_owned());
+        dhat::Profiler::builder().file_name(out).build()
+    };
+
     // ADR-0021: bind `observability.*` from the merged config (application.yml
     // plus env/CLI overrides) before installing the subscriber. The sqlx/ORM
     // noise filter lives in application.yml, not in code.
