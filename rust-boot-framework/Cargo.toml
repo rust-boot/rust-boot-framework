@@ -70,6 +70,13 @@ data-sqlx = [
 data-diesel = ["data", "rust-boot-autoconfigure/data-diesel"]
 actuator = ["dep:rust-boot-actuator", "observability"]
 messaging = ["dep:rust-boot-messaging"]
+messaging-kafka = ["messaging", "rust-boot-messaging/kafka"]
+messaging-confluent-kafka = ["messaging", "rust-boot-messaging/confluent-kafka"]
+messaging-amqp = ["messaging", "rust-boot-messaging/amqp"]
+messaging-activemq = ["messaging", "rust-boot-messaging/activemq"]
+messaging-rabbitmq = ["messaging", "rust-boot-messaging/rabbitmq"]
+messaging-pulsar = ["messaging", "rust-boot-messaging/pulsar"]
+messaging-ibm-mq = ["messaging", "rust-boot-messaging/ibm-mq"]
 # Caching (ADR-0028): the starter feature plus one feature per provider.
 cache = ["dep:rust-boot-cache", "rust-boot-autoconfigure/cache"]
 cache-moka = ["cache", "rust-boot-autoconfigure/cache-moka"]
@@ -91,5 +98,33 @@ test-web = ["test", "web", "rust-boot-test/web"]
 experimental-transactional = ["rust-boot-macros/experimental-transactional"]
 
 [package.metadata.docs.rs]
-all-features = true
+# Deliberately not `all-features = true`: the messaging broker features pull
+# native build requirements (librdkafka/OpenSSL, protobuf-src/cmake, mqi).
+# Docs cover the messaging contract and all non-broker features.
+features = [
+    "web",
+    "http-client",
+    "security",
+    "security-jwt",
+    "security-jwt-jwks",
+    "security-session",
+    "observability",
+    "data",
+    "data-seaorm",
+    "data-sqlx",
+    "actuator",
+    "messaging",
+    "cache",
+    "cache-moka",
+    "cache-redis",
+    "cache-valkey",
+    "secrets",
+    "secrets-aws",
+    "secrets-gcp",
+    "secrets-azure",
+    "secrets-vault",
+    "secrets-memory-encryption",
+    "test",
+    "test-web",
+]
 rustdoc-args = ["--cfg", "docsrs"]

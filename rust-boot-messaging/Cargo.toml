@@ -8,15 +8,40 @@ authors.workspace = true
 repository.workspace = true
 documentation = "https://docs.rs/rust-boot-messaging"
 readme = "README.md"
-description = "ContextCarrier message-header binding + a dummy loopback transport (no broker in v1)."
+description = "ContextCarrier message-header binding, loopback transport and opt-in broker adapters (ADR-0031)."
 keywords = ["messaging", "context-propagation", "events"]
 categories = ["asynchronous", "network-programming"]
 
 [dependencies]
 rust-boot-core = { workspace = true }
+figment = { workspace = true }
+futures-util = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
+tracing = { workspace = true }
+
+# Broker clients — one Cargo feature each (ADR-0031).
+rdkafka = { workspace = true, optional = true, features = ["tokio", "ssl-vendored", "sasl", "zstd", "libz"] }
+lapin = { workspace = true, optional = true, features = ["tokio", "rustls", "rustls--ring"] }
+fe2o3-amqp = { workspace = true, optional = true, features = ["rustls", "scram", "tracing"] }
+pulsar = { workspace = true, optional = true, features = ["tokio-rustls-runtime-ring", "compression", "telemetry", "protobuf-src"] }
+# `mqai` is required by mqi 0.4.1's own dlopen2 test module (upstream cfg bug).
+mqi = { workspace = true, optional = true, features = ["dlopen2", "mqai", "mqc_9_3_0_0"] }
+dlopen2 = { workspace = true, optional = true }
+schema_registry_converter = { workspace = true, optional = true, features = ["futures", "avro", "rustls_tls"] }
+
+[features]
+default = []
+kafka = ["dep:rdkafka"]
+confluent-kafka = ["kafka"]
+kafka-schema-registry = ["kafka", "dep:schema_registry_converter"]
+amqp = ["dep:fe2o3-amqp"]
+activemq = ["amqp"]
+rabbitmq = ["dep:lapin", "dep:futures-util"]
+pulsar = ["dep:pulsar", "dep:futures-util"]
+ibm-mq = ["dep:mqi", "dep:dlopen2"]
 
 [dev-dependencies]
 tokio = { workspace = true }

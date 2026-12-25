@@ -14,9 +14,11 @@ document `rust-boot-messaging-implementation-plan.md`.
 `lld/02-rust-boot-autoconfigure.md` (no messaging module in v1),
 `lld/06-mapping-table.md` (Spring mapping).
 
-**Status:** proposed design (2026-12-25), awaiting review. Only the v1 contract
-(`MessageHeaders`, `MessageEnvelope`, `MessageHandler`, propagation helpers,
-`LoopbackBus`) exists in code today.
+**Status:** implemented behind Cargo features (2026-12-25). The default build keeps
+the v1 contract (`MessageHeaders`, `MessageEnvelope`, `MessageHandler`, propagation
+helpers, `LoopbackBus`); adapters exist under `broker/*` and `schema_registry.rs`.
+Unit tests pass with `--all-features` (71 tests); real-broker integration tests are
+env-gated (`RUST_BOOT_MESSAGING_IT=1`).
 
 ---
 
@@ -37,6 +39,9 @@ rust-boot-messaging/
                      ReceivedMessage, DeliveryHandler
     retry.rs        NEW RetryPolicy, DeadLetterPolicy, DLQ header constants
     provider.rs     NEW MessagingProvider, transport_from_config(&Config)
+    config.rs       NEW MessagingConfig + per-broker/consumer serde structs
+    dispatch.rs     NEW shared context restore, retry loop, DLQ publish
+    schema_registry.rs  NEW (feature = "kafka-schema-registry") Confluent SrSettings helper
     broker/
       mod.rs
       kafka.rs      feature = "kafka"       (Apache Kafka + Confluent Kafka)
@@ -74,12 +79,14 @@ tokio = { workspace = true, features = ["time"] }
 tracing = { workspace = true }
 
 # Broker clients — one Cargo feature each (ADR-0031).
-rdkafka = { version = "0.40", optional = true, default-features = false, features = ["tokio", "cmake-build", "ssl-vendored", "sasl", "zstd"] }
+rdkafka = { version = "0.40", optional = true, default-features = false, features = ["tokio", "ssl-vendored", "sasl", "zstd", "libz"] }
 lapin = { version = "4.13", optional = true, default-features = false, features = ["tokio", "rustls", "rustls--ring"] }
 fe2o3-amqp = { version = "0.18", optional = true, default-features = false, features = ["rustls", "scram", "tracing"] }
 pulsar = { version = "6.9", optional = true, default-features = false, features = ["tokio-rustls-runtime-ring", "compression", "telemetry", "protobuf-src"] }
-mqi = { version = "0.4", optional = true, default-features = false, features = ["dlopen2", "mqc_9_3_0_0"] }
-schema_registry_converter = { version = "6.1", optional = true, default-features = false, features = ["avro", "json", "rustls_tls"] }
+mqi = { version = "0.4", optional = true, default-features = false, features = ["dlopen2", "mqai", "mqc_9_3_0_0"] }
+dlopen2 = { version = "0.9", optional = true }
+schema_registry_converter = { version = "6.1", optional = true, default-features = false, features = ["futures", "avro", "rustls_tls"] }
+futures-util = { version = "0.3", optional = true, default-features = false, features = ["std"] }
 
 [dev-dependencies]
 tokio = { workspace = true }
@@ -92,9 +99,9 @@ confluent-kafka = ["kafka"]
 kafka-schema-registry = ["kafka", "dep:schema_registry_converter"]
 amqp = ["dep:fe2o3-amqp"]
 activemq = ["amqp"]
-rabbitmq = ["dep:lapin"]
-pulsar = ["dep:pulsar"]
-ibm-mq = ["dep:mqi"]
+rabbitmq = ["dep:lapin", "dep:futures-util"]
+pulsar = ["dep:pulsar", "dep:futures-util"]
+ibm-mq = ["dep:mqi", "dep:dlopen2"]
 ```
 
 Notes:
@@ -105,10 +112,15 @@ Notes:
 - `activemq` is an alias for `amqp`; ActiveMQ Classic/Artemis speak AMQP 1.0.
 - No `[package.metadata.docs.rs] all-features = true`: `rdkafka`, `pulsar` and `mqi`
   have native build requirements that would make docs.rs builds fragile.
-- Exact `rdkafka` TLS/build features (`ssl-vendored` + `cmake-build` vs system `ssl`)
-  remain a build-cost decision; splitting `kafka` and `kafka-tls` is the fallback.
-- `pulsar`'s `protobuf-src` can be made optional if build time outweighs the `protoc`
-  prerequisite.
+- `rdkafka` uses its default configure/make build (no `cmake-build`), with
+  `ssl-vendored`, `sasl`, `zstd`, `libz` and `tokio`; split `kafka`/`kafka-tls` if
+  build time becomes a real problem.
+- `pulsar`'s `protobuf-src` builds protoc with cmake; it can be made optional if build
+  time outweighs the `protoc` prerequisite.
+- `mqi` enables `mqai` as well as `dlopen2`/`mqc_9_3_0_0` because mqi 0.4.1's own
+  `dlopen2` test module references `MqaiLibrary` without gating it on `mqai`.
+- `schema_registry_converter`'s `json` feature is omitted: `jsonschema 0.63` requires
+  `regex ^1.13.2`, conflicting with `valkey-glide`'s pinned `regex =1.13.1`.
 
 ### 1.2 Umbrella features (`rust-boot-framework/Cargo.toml`)
 
@@ -202,6 +214,11 @@ pub trait MessageTransport: Send + Sync {
 
     /// Capabilities of this adapter/broker configuration.
     fn capabilities(&self) -> MessagingCapabilities;
+
+    /// Propagation policy used by `MessageTransportExt` and consume context
+    /// restoration (default `PropagationPolicy::default()`, overridable with
+    /// `with_policy`).
+    fn propagation_policy(&self) -> &PropagationPolicy;
 
     /// Publish one fully prepared envelope. The `Authorization` header is
     /// stripped before it reaches the broker; every other header is sent as given.
@@ -542,7 +559,7 @@ messaging:
 |---|---|
 | `MessagingConfig` (`messaging`) | `provider: MessagingProvider`; optional `consumer: ConsumerConfig`; optional per-broker sections `kafka`, `rabbitmq`, `amqp`, `pulsar`, `ibm_mq` |
 | `ConsumerConfig` (`messaging.consumer`) | `acknowledgement_mode`, `concurrency`, `retry: RetryPolicy`, `dead_letter_destination: Option<String>` — converted into `ConsumeOptions`; `retry`/DLQ are never repeated per broker |
-| `KafkaConfig` (`messaging.kafka`) | `brokers: Vec<String>`, `group_id`, `client_id`, `security_protocol`, `sasl_mechanism`, `sasl_username`, `sasl_password`, `ssl_ca_location`, `auto_offset_reset`, `extra: BTreeMap<String, String>` |
+| `KafkaConfig` (`messaging.kafka`) | `brokers: Vec<String>`, `group_id`, `client_id`, `security_protocol`, `sasl_mechanism`, `sasl_username`, `sasl_password`, `ssl_ca_location`, `auto_offset_reset`, `extra: BTreeMap<String, String>`, `schema_registry: Option<SchemaRegistryConfig>` |
 | `RabbitMqConfig` (`messaging.rabbitmq`) | `uri`, `exchange`, `exchange_kind`, `durable`, `prefetch_count`, `requeue_on_error`, `declare_topology` |
 | `AmqpConfig` (`messaging.amqp`) | `url`, `container_id`, `address_prefix`, `link_prefix`, `credit`, `settle_on_error` |
 | `PulsarConfig` (`messaging.pulsar`) | `service_url`, `auth_token`, `subscription`, `subscription_type`, `consumer_name` |
@@ -643,7 +660,11 @@ derived from the common `messaging.consumer` section.
 - Consume via `Object::get_data` with wait/timeout and `Properties`; `MQGMO_SYNCPOINT` +
   `Syncpoint::commit` on success, `Syncpoint::backout` on handler failure.
 - Destination mapping: `destination-type = "queue"` (default) maps `envelope.topic()`
-  to an MQ queue name; `"topic"` maps it to an MQ topic + `Subscription`.
+  to an MQ queue name. `"topic"` is deferred in v1: `from_config` fails fast with a
+  named configuration error until managed topic subscriptions are implemented.
+- The IBM MQ client library is loaded at runtime with `dlopen2`; this is the single
+  `unsafe` call in the crate, localized under `#[allow(unsafe_code)]` (the crate uses
+  `#![deny(unsafe_code)]`).
 - Config prefix: `messaging.ibm-mq`.
 
 ---
@@ -728,18 +749,21 @@ Contract:
 - Workspace MSRV: `1.99` (`Cargo.toml`); chosen crates declare 1.74 (`rdkafka`), 1.89
   (`schema_registry_converter`), 1.91 (`lapin`), 1.85 (`fe2o3-amqp`), 1.95 (`mqi`);
   `pulsar` 6.9.1 declares no MSRV and must be checked explicitly on 1.99.
-- Native prerequisites: `cmake` + OpenSSL build toolchain for `rdkafka` with
-  `ssl-vendored`/`cmake-build`; `protoc` or `protobuf-src` for `pulsar`; the IBM MQ
-  client library at runtime for `ibm-mq`.
+- Native prerequisites: OpenSSL build toolchain (and `make`) for `rdkafka` with
+  `ssl-vendored`; cmake for `pulsar`'s `protobuf-src` (or a working `protoc` if
+  `protobuf-src` is removed); the IBM MQ client library at runtime for `ibm-mq`.
 
 ---
 
-## 12. Open items
+## 12. Open items (post-implementation)
 
-- Confirm the `messaging.consumer` common defaults (planned as optional sugar over
-  `ConsumeOptions`; passing `ConsumeOptions` programmatically always works).
-- Confirm the `rdkafka` TLS feature split (`kafka` vs `kafka-tls`).
-- Confirm whether `kafka-schema-registry` is in the first pass.
-- Confirm whether Pulsar uses `protobuf-src` by default or documents `protoc`.
-- Implement the adapters in the order in the planning document: shared contract → Kafka
-  → RabbitMQ/AMQP/ActiveMQ → Pulsar → IBM MQ → integration tests/CI/docs.
+- Real-broker integration tests are env-gated (`RUST_BOOT_MESSAGING_IT=1`) and not yet
+  wired into the default test run.
+- IBM MQ topic destinations (`destination-type: topic`) are deferred; queue destinations
+  are implemented.
+- `rdkafka` TLS feature split (`kafka` vs `kafka-tls`) can be revisited if build time
+  becomes a problem.
+- `messaging.consumer` common defaults are implemented in `ConsumerConfig`; passing
+  `ConsumeOptions` programmatically always works.
+- Confluent Schema Registry helper is implemented as `schema_registry::build_settings`
+  (feature `kafka-schema-registry`); payload encoding/decoding is application-level.

@@ -75,7 +75,14 @@
 //! | `observability` | `rust-boot-observability` (tracing, OTel, Prometheus metrics) | <https://docs.rs/rust-boot-observability> |
 //! | `data` *(default)* | `rust-boot-data` (`DataAccess`, `TxState`, `CrudRepo`, `Migrator`) | <https://docs.rs/rust-boot-data> |
 //! | `actuator` | `rust-boot-actuator` + `observability` (`/health`, `/info`, `/metrics`, `/env`, `/components`) | <https://docs.rs/rust-boot-actuator> |
-//! | `messaging` | `rust-boot-messaging` (`MessageHeaders`, `LoopbackBus`) | <https://docs.rs/rust-boot-messaging> |
+//! | `messaging` | `rust-boot-messaging` (`MessageHeaders`, `MessageEnvelope`, `LoopbackBus`, `MessageTransport`) | <https://docs.rs/rust-boot-messaging> |
+//! | `messaging-kafka` | `rust-boot-messaging/kafka` (Kafka + Confluent via `rdkafka`) | <https://docs.rs/rust-boot-messaging> |
+//! | `messaging-confluent-kafka` | `rust-boot-messaging/confluent-kafka` (alias of `kafka`) | <https://docs.rs/rust-boot-messaging> |
+//! | `messaging-rabbitmq` | `rust-boot-messaging/rabbitmq` (AMQP 0-9-1 via `lapin`) | <https://docs.rs/rust-boot-messaging> |
+//! | `messaging-amqp` | `rust-boot-messaging/amqp` (AMQP 1.0 via `fe2o3-amqp`) | <https://docs.rs/rust-boot-messaging> |
+//! | `messaging-activemq` | `rust-boot-messaging/activemq` (AMQP 1.0 alias) | <https://docs.rs/rust-boot-messaging> |
+//! | `messaging-pulsar` | `rust-boot-messaging/pulsar` (Apache Pulsar) | <https://docs.rs/rust-boot-messaging> |
+//! | `messaging-ibm-mq` | `rust-boot-messaging/ibm-mq` (IBM MQ via `mqi`) | <https://docs.rs/rust-boot-messaging> |
 //! | `cache` | `rust-boot-cache` + cache auto-configuration (in-memory by default) | <https://docs.rs/rust-boot-cache> |
 //! | `cache-moka` | `cache` + Moka in-memory provider | <https://docs.rs/rust-boot-cache> |
 //! | `cache-redis` | `cache` + Redis provider | <https://docs.rs/rust-boot-cache> |

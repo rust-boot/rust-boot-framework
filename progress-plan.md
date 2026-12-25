@@ -76,15 +76,16 @@
 > `AppContext::start`/`stop`. Base providers are env/files; AWS/GCP/Azure/Vault
 > and AEAD memory encryption are opt-in Cargo features. Workspace MSRV is now
 > **1.99** (the `secret-vault 3.4.0` floor).
-> **Messaging broker adapters (2026-12-25, ADR-0031, design only):**
+> **Messaging broker adapters (2026-12-25, ADR-0031, implemented behind features):**
 > `docs/decisions/0031-messaging-broker-adapters.md`,
 > `docs/hld/06-messaging.md` and
 > `docs/lld/12-rust-boot-messaging.md` specify wrapper-only adapters over
 > `rdkafka`, `lapin`, `fe2o3-amqp`, `pulsar` and `mqi` behind Cargo features:
 > `MessageTransport` SPI with capabilities, automatic/manual acknowledgement,
 > shared retry/DLQ, explicit `transport_from_config`, no `-core`/per-provider
-> crates and no auto-registration in v1. **Pending review; no code yet.** Full
-> implementation plan: `rust-boot-messaging-implementation-plan.md`.
+> crates and no auto-registration in v1. Shared contract and adapters are
+> implemented in `rust-boot-messaging` (`--all-features` compiles; 71 unit tests
+> pass). Full implementation plan: `rust-boot-messaging-implementation-plan.md`.
 
 This document is the working plan. It records what exists, what is half-finished, and the
 ordered path forward. Design sources of truth remain `docs/hld/`, `docs/lld/`, and
@@ -124,12 +125,11 @@ metadata, rustdoc, and MSRV) + commit.
   `web-demo`, `sample-rust-boot`, `session-demo`), centralized
   `[workspace.dependencies]` in the root `Cargo.toml`.
 - Docs complete: 4 analysis docs, 6 HLD docs (`01`–`04` plus `05-secret-management`
-  and `06-messaging`), **31 ADRs** (30 accepted + 1 proposed, indexed with a
-  divergence log in `docs/decisions/README.md`), 12 LLD docs + index (11 reconciled
-  against shipped code + `12-rust-boot-messaging` proposed), per-increment plans in
-  `docs/plans/`.
+  and `06-messaging`), **31 ADRs** (all accepted, indexed with a divergence log in
+  `docs/decisions/README.md`), 12 LLD docs + index (all reconciled; `12` specifies the
+  feature-gated messaging adapters), per-increment plans in `docs/plans/`.
 - **Build/release infrastructure** (increment 13, extended): `ci.sh` — the single
-  definition of green (12 gates: fmt, clippy `-D warnings`, tests, 33-combination
+  definition of green (12 gates: fmt, clippy `-D warnings`, tests, 40-combination
   feature matrix with every crate checked standalone, the data-starter exclusion
   negative check, `cargo package` metadata lint, license presence, rustdoc
   `-D warnings`, MSRV, optional live smoke) — plus `.github/workflows/ci.yml`
@@ -995,10 +995,11 @@ backend, keeping secrets out of ordinary configuration (ADR-0030, HLD-05, LLD-11
       values, KMS envelope encryption, Azure `azure_identity` convenience wiring,
       actuator secret metadata/health indicator.
 
-### Messaging broker adapters (issue #29, ADR-0031) — design docs, pending review (2026-12-25)
+### Messaging broker adapters (issue #29, ADR-0031) — implemented (2026-12-25)
 
-This is the design/decision pass before implementation. No code has been written yet.
-The authoritative plan is `rust-boot-messaging-implementation-plan.md`.
+The design and Phase 0–4 implementation are in place behind Cargo features. The
+authoritative plan is `rust-boot-messaging-implementation-plan.md`; real-broker
+integration tests remain env-gated.
 
 - [x] **ADR-0031** — `docs/decisions/0031-messaging-broker-adapters.md`: wrapper-only
       adapters, one boundary crate (no `rust-boot-messaging-core`, no per-provider
@@ -1017,9 +1018,43 @@ The authoritative plan is `rust-boot-messaging-implementation-plan.md`.
       (`docs/lld/README.md`), HLD-04 §7, LLD-08 §4, HLD-01 crate table/graph, LLD-02
       feature sketch, LLD-06 mapping row; security backlog provisional ADR numbers
       shifted to 0032–0035 because messaging took 0031.
-- [ ] **Manual review** of the design docs (owner decision).
-- [ ] **Implementation** (after review): Phase 0 shared contract → Kafka/Confluent →
-      RabbitMQ/AMQP/ActiveMQ → Pulsar → IBM MQ → integration tests/CI/docs.
+- [x] **Manual review** of the design docs (owner approved 2026-12-25).
+- [x] **Phase 0 shared contract:** `transport.rs` (`MessageTransport`,
+      `MessagingCapabilities`, `ConsumeOptions`, `Subscription`, `MessageTransportExt`),
+      `delivery.rs` (`AcknowledgementMode`, `DeliveryMetadata`, `Acknowledger`,
+      `ReceivedMessage`, `DeliveryHandler`), `retry.rs` (`RetryPolicy`,
+      `DeadLetterPolicy`, DLQ header constants), `provider.rs`
+      (`MessagingProvider`, `transport_from_config`), `config.rs` (all broker and
+      consumer config structs), `dispatch.rs` (context restore, retry loop, DLQ
+      publish); `envelope.rs` additions (`key`, `from_parts`, `MessageError`
+      `Transport`/`Ack`/`Config`, `#[non_exhaustive]`).
+- [x] **Kafka + Confluent:** `broker/kafka.rs` over `rdkafka` 0.40 with producer,
+      consumer loops, manual ack, retry/DLQ, partition extension, config mapping.
+- [x] **RabbitMQ:** `broker/rabbitmq.rs` over `lapin` 4.13 (AMQP 0-9-1, confirms,
+      manual ack/nack, topology declaration, header/properties mapping).
+- [x] **AMQP 1.0 + ActiveMQ:** `broker/amqp.rs` over `fe2o3-amqp` 0.18; `activemq`
+      feature alias.
+- [x] **Pulsar:** `broker/pulsar.rs` over `pulsar` 6.9.1 (subscriptions, ack/nack,
+      partition key, auth token).
+- [x] **IBM MQ:** `broker/ibm_mq.rs` over `mqi` 0.4.1 with `dlopen2` runtime loading,
+      blocking worker threads, syncpoint commit/backout, property mapping; queue
+      destinations supported, topic destinations deferred with a named config error.
+- [x] **Optional schema registry:** `schema_registry.rs` (`build_settings`) behind
+      `kafka-schema-registry`; `schema_registry_converter` 6.1 without its `json`
+      feature due the workspace `regex` pin conflict.
+- [x] **Umbrella features:** `rust-boot-framework/Cargo.toml` adds `messaging-kafka`,
+      `messaging-confluent-kafka`, `messaging-amqp`, `messaging-activemq`,
+      `messaging-rabbitmq`, `messaging-pulsar`, `messaging-ibm-mq`.
+- [x] **CI/docs:** `ci.sh` adds per-feature messaging checks, `--all-features` tests
+      and an MSRV `--all-features` check; `.github/workflows/ci.yml` installs
+      `cmake libssl-dev pkg-config`; framework docs.rs metadata excludes native
+      messaging broker features.
+- [x] **Verification:** `--all-features` compiles; 71 messaging unit tests pass;
+      default build keeps 50 tests; clippy `-D warnings` clean on default and
+      `--all-features`; see below for workspace verification.
+- [ ] **Deferred:** real-broker Docker integration tests (env-gated
+      `RUST_BOOT_MESSAGING_IT=1`), IBM MQ topic destinations, broker
+      auto-configuration.
 
 ### Security enhancement roadmap (issue #7, Phase 2+)
 
@@ -1121,10 +1156,11 @@ cargo test -p rust-boot-macros --test main_exit   # → the Drop-order lock
 #   curl localhost:3000/orders/nope     # 400 application/problem+json (ProblemLayer)
 ```
 
-Current expected state: `./ci.sh --live` is green end to end — 12 gates, 33 feature
+Current expected state: `./ci.sh --live` is green end to end — 12 gates, 40 feature
 combinations checked standalone, the data-starter exclusion negative check, packaging
 metadata, rustdoc, MSRV **1.99 verified**, and the live demo smoke. Workspace tests:
-**481** (2026-12-25, includes the session/CSRF, web-hardening, audit, request-deadline,
+**509** default-feature tests (2026-12-25; `rust-boot-messaging --all-features` adds the
+71-test broker suite — includes the session/CSRF, web-hardening, audit, request-deadline,
 named-client, cache, secret-management and sample secret-wiring suites). Libraries *and* test targets are
 clippy-clean under `-D warnings` (the old `new_without_default` noise in
 `rust-boot-macros` fakes was silenced with a stated reason, not tolerated).
@@ -1133,12 +1169,12 @@ clippy-clean under `-D warnings` (the old `new_without_default` noise in
 
 ## 8. Immediate next actions (short list)
 
-1. **Messaging broker adapters (issue #29) — design docs complete, pending manual
-   review (2026-12-25):** ADR-0031, HLD-06, LLD-12 and cross-doc updates are written;
-   no code yet. Review `docs/decisions/0031-messaging-broker-adapters.md`,
-   `docs/hld/06-messaging.md`, `docs/lld/12-rust-boot-messaging.md` and
-   `rust-boot-messaging-implementation-plan.md`; then implement Phase 0 (shared
-   contract) → Kafka/Confluent → RabbitMQ/AMQP/ActiveMQ → Pulsar → IBM MQ.
+1. **Messaging broker adapters (issue #29) — implemented behind Cargo features
+   (2026-12-25):** ADR-0031, HLD-06, LLD-12 and cross-doc updates are written; the
+   shared contract and adapters are implemented in `rust-boot-messaging`
+   (`--all-features` compiles; 71 unit tests pass). Remaining: env-gated real-broker
+   integration tests, IBM MQ topic destinations, and docs.rs/CI verification. See
+   `rust-boot-messaging-implementation-plan.md`.
 2. ~~increments 6a, 7, 8, 9, 10, 11, 12, 13~~ — all shipped (data guard +
    starters; `BootHttpClient`; observability; security bearer primitives;
    actuator endpoints; autoconfigure machinery + `BootHttpClient` default module

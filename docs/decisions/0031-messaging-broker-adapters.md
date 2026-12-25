@@ -1,6 +1,7 @@
 # 0031. Messaging broker adapters in `rust-boot-messaging`
 
-- **Status:** proposed (design review)
+- **Status:** accepted (2026-12-25); implementation landed behind Cargo features,
+  integration tests env-gated
 - **Date:** 2026-12-25
 - **Builds on:** ADR-0001 (auto-configuration is compile time; “starter” = feature
   group), ADR-0006 (request context & cross-boundary propagation), ADR-0008
@@ -78,8 +79,10 @@ explicitly on 1.99.
    convention: one boundary crate, provider backends behind Cargo features, and the
    active provider selected by a configuration enum. No per-provider crates and no
    `-starter-` crates.
-3. `rust-boot-messaging/src/lib.rs` has `#![forbid(unsafe_code)]`; adapter code must
-   remain safe Rust (calling safe APIs of dependencies is unaffected).
+3. `rust-boot-messaging/src/lib.rs` uses `#![deny(unsafe_code)]`; adapter code is safe
+   Rust except for the single `dlopen2` library-loading call required by `mqi`'s
+   runtime `dlopen2` feature, which carries a localized `#[allow(unsafe_code)]` and a
+   safety comment.
 4. The existing public contract (`MessageEnvelope`, `MessageHeaders`,
    `MessageHandler`, `MessageError`, `LoopbackBus`, propagation helpers) is shipped
    and must not be renamed or broken.
@@ -363,9 +366,10 @@ Use default features only or an explicit pure-Rust subset.
 
 ### Negative / risks
 
-- Native build requirements for `rdkafka` (`cmake`, OpenSSL if `ssl-vendored`),
-  `pulsar` (`protoc` unless `protobuf-src`) and `mqi` (IBM MQ client at runtime).
-  CI needs a dedicated job for broker feature checks.
+- Native build requirements for `rdkafka` (`configure`/`make` by default, OpenSSL via
+  `ssl-vendored`; `cmake-build` was dropped because cmake is not universally available),
+  `pulsar` (`protoc` unless `protobuf-src`, which needs cmake) and `mqi` (IBM MQ client
+  at runtime). CI needs a dedicated job for broker feature checks.
 - `Cargo.lock` records all optional broker crates even when features are off;
   `cargo audit` scans them, and `pulsar` pulls `chrono` (joining the existing
   unmaintained warning).
@@ -392,10 +396,33 @@ Use default features only or an explicit pure-Rust subset.
 1. **Pulsar client:** `pulsar` 6.9.1 first; keep `protobuf-src` optional and
    `magnetar-driver` 2.4.1 as the fallback if `protoc`-free builds become more
    important.
-2. **Kafka TLS:** one `kafka` feature with `rdkafka` built with
-   `ssl-vendored`/`cmake-build`; split `kafka`/`kafka-tls` only if build time
-   becomes a real problem.
-3. **Confluent Schema Registry:** optional `kafka-schema-registry` feature, not in
-   the first pass; Confluent starts as the Kafka adapter plus documentation.
+2. **Kafka TLS:** one `kafka` feature with `rdkafka` built with `ssl-vendored`
+   (and `sasl`, `zstd`, `libz`, `tokio`); `rdkafka`'s default configure/make build is
+   used instead of `cmake-build`, so cmake is not required for Kafka. Split
+   `kafka`/`kafka-tls` only if build time becomes a real problem.
+3. **Confluent Schema Registry:** optional `kafka-schema-registry` feature.
+   `schema_registry_converter` enables `futures`, `avro` and `rustls_tls`; its `json`
+   feature is omitted because `jsonschema 0.63` requires `regex ^1.13.2`, conflicting
+   with `valkey-glide`'s pinned `regex =1.13.1` in the workspace.
 4. **Auto-configuration:** not in v1; explicit construction, with
    `transport_from_config(&config)` for config-driven selection.
+
+## Implementation notes (2026-12-25)
+
+- Shared contract implemented: `transport.rs`, `delivery.rs`, `retry.rs`,
+  `provider.rs`, `config.rs`, `dispatch.rs`, and additive changes to `envelope.rs`;
+  all broker adapters implemented behind their features:
+  `broker::{kafka, rabbitmq, amqp, pulsar, ibm_mq}` and optional
+  `schema_registry.rs`.
+- `rust-boot-messaging --all-features` compiles and its unit tests pass (71 tests);
+  default build keeps the 50-test contract suite.
+- `rdkafka` uses its default configure/make build (`cmake-build` removed); `libz` is
+  enabled.
+- `mqi` enables `mqai` in addition to `dlopen2`/`mqc_9_3_0_0` because mqi 0.4.1's own
+  `dlopen2` test module references `MqaiLibrary` without gating it on the `mqai`
+  feature.
+- IBM MQ v1 adapts **queue** destinations (`destination-type: queue`). Topic
+  destinations require IBM MQ managed subscriptions and fail fast with a config error
+  until implemented.
+- Real-broker integration tests are env-gated (`RUST_BOOT_MESSAGING_IT=1`) and are not
+  yet part of the default test run.

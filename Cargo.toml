@@ -117,10 +117,22 @@ secret-vault-value = { version = "=1.0.4", features = ["hex"] }
 aws-sdk-secretsmanager = "1"
 azure_core = "1.1"
 
+# ---- messaging (ADR-0031) ----
+# Provider clients are opt-in Cargo features of `rust-boot-messaging`; defaults
+# stay off so the base crate remains the broker-independent contract.
+rdkafka = { version = "0.40", default-features = false }
+lapin = { version = "4.13", default-features = false }
+fe2o3-amqp = { version = "0.18", default-features = false }
+pulsar = { version = "6.9", default-features = false }
+mqi = { version = "0.4", default-features = false }
+dlopen2 = "0.9"
+schema_registry_converter = { version = "6.1", default-features = false }
+
 # ---- misc ----
 thiserror = "2"
 anyhow = "1"
 async-trait = "0.1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 uuid = { version = "1", features = ["v4"] }
 validator = { version = "0.20", features = ["derive"] }
 

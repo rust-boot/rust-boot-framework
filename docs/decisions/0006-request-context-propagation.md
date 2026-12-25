@@ -119,7 +119,7 @@ hold on the **consume** side too, since a message (unlike a request) can be forg
 by any producer — `consume_context` therefore extracts through a no-credential
 carrier view. See HLD-04 §7.
 **Update (2026-12-25):** the broker-adapter ADR this note gated is now
-**ADR-0031** (`docs/decisions/0031-messaging-broker-adapters.md`, proposed):
+**ADR-0031** (`docs/decisions/0031-messaging-broker-adapters.md`, accepted):
 wrapper-only `MessageTransport` adapters behind Cargo features, with the
 credential rule preserved on `send` and on inbound headers. See HLD-06 and LLD-12.
 

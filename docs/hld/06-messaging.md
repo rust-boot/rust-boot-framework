@@ -18,9 +18,12 @@ ADR-0006/0012/0016 (context propagation), ADR-0008 (`TypeId`-only DI), ADR-0019
 (trait-object DI seam), ADR-0028 (boundary crate + Cargo-feature-selected providers),
 ADR-0030 (one boundary crate, synchronous build + async connection constraints).
 
-**Status:** design proposed (2026-12-25), awaiting review. The crate currently ships the
-v1 contract only (`MessageHeaders`, `MessageEnvelope`, `MessageHandler`,
-propagation helpers, `LoopbackBus`); no broker adapter is implemented yet.
+**Status:** accepted and implemented behind Cargo features (2026-12-25). The default
+build still ships only the v1 contract (`MessageHeaders`, `MessageEnvelope`,
+`MessageHandler`, propagation helpers, `LoopbackBus`); broker adapters are in
+`rust-boot-messaging` behind the `kafka`, `rabbitmq`, `amqp`, `activemq`, `pulsar`,
+`ibm-mq` and `kafka-schema-registry` features. Real-broker integration tests are
+env-gated.
 
 ---
 
@@ -49,6 +52,7 @@ propagation helpers, `LoopbackBus`); no broker adapter is implemented yet.
 | Auto-registration of a broker in `AppContext::build()` | `AutoConfigureFn` is synchronous; connections are async. Explicit construction in `main`/`builder_with`; see §6. |
 | Broker administration/topology management | Optional declaration flags for tests (RabbitMQ), otherwise external ops tooling. |
 | Exactly-once delivery guarantee | At-least-once is the documented default; handlers must be idempotent. |
+| IBM MQ topic destinations (`destination-type: topic`) | v1 adapts queue destinations only; topic destinations need IBM MQ managed subscriptions and fail fast with a config error. |
 
 ---
 
@@ -207,7 +211,7 @@ kafka.send_to_partition("orders", 3, &envelope).await?;
 
 Examples: Kafka partition targeting and extra librdkafka settings; Pulsar subscription
 types (`Exclusive`/`Shared`/`Failover`/`KeyShared`); RabbitMQ exchange/routing-key
-publishing; IBM MQ queue vs topic+subscription destination.
+publishing; IBM MQ queue operations (topic destinations are deferred in v1).
 
 ---
 

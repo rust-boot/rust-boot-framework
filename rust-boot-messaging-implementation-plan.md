@@ -71,6 +71,9 @@ rust-boot-messaging/
     delivery.rs        # NEW ReceivedMessage, DeliveryMetadata, Acknowledger, AcknowledgementMode
     retry.rs           # NEW RetryPolicy, DeadLetterPolicy
     provider.rs        # NEW MessagingProvider enum + transport_from_config(&Config)
+    config.rs          # NEW MessagingConfig + broker/consumer serde structs
+    dispatch.rs        # NEW shared context restore, retry loop, DLQ publish
+    schema_registry.rs # NEW (feature kafka-schema-registry) Confluent SrSettings helper
     broker/
       mod.rs
       kafka.rs        # feature = "kafka"  (Apache Kafka + Confluent Kafka)
@@ -395,12 +398,16 @@ Each transport holds its own `PropagationPolicy` (default
 tokio = { workspace = true, features = ["time"] }
 tracing = { workspace = true }
 
-rdkafka = { version = "0.40", optional = true, default-features = false, features = ["tokio", "cmake-build", "ssl-vendored", "sasl", "zstd"] }
+rdkafka = { version = "0.40", optional = true, default-features = false, features = ["tokio", "ssl-vendored", "sasl", "zstd", "libz"] }
 lapin = { version = "4.13", optional = true, default-features = false, features = ["tokio", "rustls", "rustls--ring"] }
 fe2o3-amqp = { version = "0.18", optional = true, default-features = false, features = ["rustls", "scram", "tracing"] }
 pulsar = { version = "6.9", optional = true, default-features = false, features = ["tokio-rustls-runtime-ring", "compression", "telemetry", "protobuf-src"] }
-mqi = { version = "0.4", optional = true, default-features = false, features = ["dlopen2", "mqc_9_3_0_0"] }
-schema_registry_converter = { version = "6.1", optional = true, default-features = false, features = ["avro", "json", "rustls_tls"] }
+# `mqai` is required by mqi 0.4.1's own dlopen2 test module (upstream cfg bug).
+mqi = { version = "0.4", optional = true, default-features = false, features = ["dlopen2", "mqai", "mqc_9_3_0_0"] }
+dlopen2 = { version = "0.9", optional = true }
+# `json` omitted: jsonschema 0.63 needs regex ^1.13.2, valkey-glide pins regex =1.13.1.
+schema_registry_converter = { version = "6.1", optional = true, default-features = false, features = ["futures", "avro", "rustls_tls"] }
+futures-util = { version = "0.3", optional = true, default-features = false, features = ["std"] }
 
 [features]
 kafka = ["dep:rdkafka"]
@@ -408,15 +415,20 @@ confluent-kafka = ["kafka"]
 kafka-schema-registry = ["kafka", "dep:schema_registry_converter"]
 amqp = ["dep:fe2o3-amqp"]
 activemq = ["amqp"]
-rabbitmq = ["dep:lapin"]
-pulsar = ["dep:pulsar"]
-ibm-mq = ["dep:mqi"]
+rabbitmq = ["dep:lapin", "dep:futures-util"]
+pulsar = ["dep:pulsar", "dep:futures-util"]
+ibm-mq = ["dep:mqi", "dep:dlopen2"]
 ```
 
-Exact `rdkafka` TLS/build features are a decision point: `ssl-vendored` gives
-self-contained builds but needs a C/OpenSSL build toolchain; system `ssl` is
-lighter but requires OpenSSL dev packages. Consider splitting `kafka` and
-`kafka-tls` if build time matters.
+`rdkafka` uses its default configure/make build (no `cmake-build`) plus
+`ssl-vendored` (self-contained TLS/SASL, needs a C/OpenSSL build toolchain).
+Split `kafka` and `kafka-tls` if build time matters.
+
+**Implementation status (2026-12-25):** the shared contract and all adapters are
+implemented behind these features. `cargo test -p rust-boot-messaging
+--all-features` runs 71 unit tests. IBM MQ v1 supports queue destinations only;
+`destination-type: topic` fails fast with a config error. Real-broker Docker
+integration tests remain env-gated.
 
 ## Per-broker mapping
 
