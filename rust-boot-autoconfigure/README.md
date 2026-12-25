@@ -4,7 +4,6 @@
 [![docs.rs](https://img.shields.io/docsrs/rust-boot-autoconfigure)](https://docs.rs/rust-boot-autoconfigure)
 [![CI](https://github.com/rust-boot/rust-boot-framework/actions/workflows/ci.yml/badge.svg)](https://github.com/rust-boot/rust-boot-framework/actions/workflows/ci.yml)
 [![security audit](https://github.com/rust-boot/rust-boot-framework/actions/workflows/audit.yml/badge.svg)](https://github.com/rust-boot/rust-boot-framework/actions/workflows/audit.yml)
-![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-success.svg)
 ![MSRV](https://img.shields.io/badge/MSRV-1.99-blue.svg)
 ![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)
 
