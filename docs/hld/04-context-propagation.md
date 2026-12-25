@@ -189,13 +189,16 @@ deadline it serves.
 
 ## 7. Messaging & background jobs
 
-- **`rust-boot-messaging`** ships the **carrier binding and traits in v1** —
-  still **no broker** (no Kafka/AMQP/Redis implementation; a real transport needs
-  its own ADR, LLD-08 §4). Shipped: `MessageHeaders` (a `ContextCarrier` over an
-  owned, key-canonicalised map), `MessageEnvelope`, `MessageHandler`,
-  `publish_headers` / `consume_context`, and `LoopbackBus` — the *dummy* in-process
-  transport that exists so the contract below is executable rather than
-  aspirational (increment 12).
+- **`rust-boot-messaging`** ships the **carrier binding and traits** (v1,
+  increment 12) and the broker adapter design is specified in HLD-06
+  (`docs/hld/06-messaging.md`), LLD-12 and **ADR-0031** (proposed, pending
+  review). Shipped today: `MessageHeaders` (a `ContextCarrier` over an owned,
+  key-canonicalised map), `MessageEnvelope`, `MessageHandler`, `publish_headers` /
+  `consume_context`, and `LoopbackBus` — the *dummy* in-process transport that
+  exists so the contract below is executable rather than aspirational. Broker
+  adapters (Kafka/Confluent, RabbitMQ, AMQP 1.0/ActiveMQ, Pulsar, IBM MQ) are
+  wrapper-only implementations of `MessageTransport` behind Cargo features; no
+  broker is implemented in this crate yet.
 - Propagate for events: correlation id, trace context, tenant id, operation id.
   **Never** propagate the incoming Authorization token into messages — credentials
   and trace metadata have different rules.
@@ -256,7 +259,7 @@ sequenceDiagram
 | `rust-boot-observability` | tracing/logging/OTel; correlation-id attachment to spans/logs |
 | `rust-boot-actuator` | endpoints only (health/metrics/info/env/components) — depends on observability |
 | `rust-boot-security` | `SecurityContext`, auth extractors, authentication (`Principal`/`Authenticator`, JWT/JWKS under features), `CurrentUser` |
-| `rust-boot-messaging` | carrier binding for events (shipped, increment 12); the broker itself is v2 |
+| `rust-boot-messaging` | carrier binding for events (shipped, increment 12); broker adapters specified in HLD-06 / LLD-12 / ADR-0031 (proposed) |
 
 ---
 

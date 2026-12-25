@@ -107,7 +107,7 @@
 | Retry (`@Retryable`) | `tower::retry` / `backon` (optional) | partial | analysis-03 |
 | Micrometer (metrics) | `metrics` + `metrics-exporter-prometheus` | full | HLD-03 §5 |
 | Micrometer Tracing / W3C propagation | `tracing` + `opentelemetry` (W3C) | full | ADR-0006 §5, lld/08 |
-| Kafka/AMQP `MessageHeaderExtractor`/`Interceptor` | `MessageHeaders: ContextCarrier` + `publish_headers`/`consume_context` (credentials impossible both ways); `LoopbackBus` dummy, no broker yet | partial (contract shipped, transport v2) | ADR-0006, HLD-04 §7, lld/08 §4 |
+| Kafka/AMQP `MessageHeaderExtractor`/`Interceptor` | `MessageHeaders: ContextCarrier` + `publish_headers`/`consume_context` (credentials impossible both ways); `LoopbackBus` dummy; broker adapters specified in ADR-0031/HLD-06/LLD-12 (proposed): `MessageTransport`, capabilities, ack modes, retry/DLQ, provider selection | partial (contract shipped; broker adapters designed, not yet implemented) | ADR-0006, ADR-0031, HLD-04 §7, HLD-06, lld/08 §4, lld/12 |
 | Actuator endpoints | `rust-boot-actuator` — `/actuator/{health,info,metrics,env,components}` (`/beans` renamed: Rust vocabulary is components; `/loggers` deferred) | full (loggers excepted) | HLD-03 §5.2, lld/05 |
 | `RequestContextHolder` / MDC | task-local `CURRENT_CONTEXT` + span fields | full (different form) | ADR-0006 |
 | `RestTemplate`/`WebClient` interceptors | `BootHttpClient` + propagation policy (built-in concerns: correlation/trace/attrs/bearer; no arbitrary user-interceptor hook) | partial | ADR-0006, lld/07 |

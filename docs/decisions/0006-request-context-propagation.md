@@ -118,6 +118,10 @@ this ADR implied but did not state: the "never propagate Authorization" rule mus
 hold on the **consume** side too, since a message (unlike a request) can be forged
 by any producer — `consume_context` therefore extracts through a no-credential
 carrier view. See HLD-04 §7.
+**Update (2026-12-25):** the broker-adapter ADR this note gated is now
+**ADR-0031** (`docs/decisions/0031-messaging-broker-adapters.md`, proposed):
+wrapper-only `MessageTransport` adapters behind Cargo features, with the
+credential rule preserved on `send` and on inbound headers. See HLD-06 and LLD-12.
 
 **Risks / follow-ups:**
 - **ADR-0001 boundary guard:** `RequestContext` is *request-scoped runtime data*,

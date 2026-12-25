@@ -8,9 +8,10 @@ implementation note lives *in the ADR itself* and is listed in
 [Divergence log](#divergence-log-amendments--implementation-notes) — an ADR that
 silently drifts from the code is worse than no ADR.
 
-- **30 ADRs**, all accepted, dated 2026-11-21 → 2026-12-25.
+- **31 ADRs**: 30 accepted, 1 proposed for design review (0031 messaging broker adapters), dated 2026-11-21 → 2026-12-25.
 - 5 carry amendments/notes that changed the decision's *shape* (0008, 0016, 0017, 0013, 0020).
 - 1 is accepted-but-unbuilt (0018: the flag exists, the macro is deferred to 6b).
+- 1 is proposed and not implemented (0031: messaging broker adapters; pending review).
 
 ## Index by theme
 
@@ -84,6 +85,12 @@ silently drifts from the code is worse than no ADR.
 |---|---|---|---|
 | [0021](0021-log-format-patterns.md) | Log line format is configuration: log4j-style patterns over `tracing-subscriber` | No logback XML layer; `FormatEvent` is the seam; parse-once, unknown token = startup error; `%X{field}` is the MDC analogue. **Built 2026-12-18** | `ObservabilityConfig.log_format`/`log_pattern`, `PatternFormat`, `ObservabilityError::BadPattern` |
 
+### Messaging
+
+| # | Decision | Locks down | Shows up in code as |
+|---|---|---|---|
+| [0031](0031-messaging-broker-adapters.md) | Messaging broker adapters in `rust-boot-messaging` | **Proposed (2026-12-25), pending review.** One boundary crate, no `-core` or per-provider crates; wrapper-only adapters over `rdkafka`, `lapin`, `fe2o3-amqp`, `pulsar`, `mqi` behind Cargo features; keep `MessageEnvelope`/`MessageHandler`; add `MessageTransport` SPI with capabilities, automatic + manual acknowledgement, shared retry/DLQ policy, `as_any` provider extensions and explicit `transport_from_config`; no broker auto-registration in v1; `Authorization` stripped on `send` as well as `publish_headers` | `rust-boot-messaging` (`transport.rs`, `delivery.rs`, `retry.rs`, `provider.rs`, `broker/*`), umbrella features `messaging-*` |
+
 ## Divergence log (amendments & implementation notes)
 
 Recorded in the ADRs; listed here so a reader can see where the code moved on.
@@ -95,7 +102,7 @@ Recorded in the ADRs; listed here so a reader can see where the code moved on.
 | 0017 | Diesel starter re-sequenced *within* v1 (still an ADR-0017 commitment, not a rejection) | 2026-11-25 |
 | 0013 | `secrecy 0.10`'s `SecretString` implements `Clone` (contrary to the original rationale); discipline is redaction + `!Serialize`, not non-clonability | 2026-11-26, increment 9 |
 | 0012 | Shipped config path nests correlation *inside* the policy: `context.propagation.correlation.*`, bound by one `ContextConfig` struct | 2026-11-28, increment 11 |
-| 0006 | `rust-boot-messaging` ships the contract (`MessageHeaders`, publish/consume, `LoopbackBus`); the credential rule now also covers the *inbound* direction; a broker remains v2 + ADR-gated | 2026-11-28, increment 12 |
+| 0006 | `rust-boot-messaging` ships the contract (`MessageHeaders`, publish/consume, `LoopbackBus`); the credential rule now also covers the *inbound* direction; the broker-adapter ADR is now ADR-0031 (proposed) | 2026-11-28, increment 12; 2026-12-25 ADR-0031 |
 | 0018 | Accepted but unbuilt: the feature gate exists, the macro does not (deferred to 6b) | 2026-11-28, increment 13 audit |
 | 0020 | N5 narrowed, not removed: authentication (`Principal`/`Authenticator`/`JwtAuthenticator`) and per-handler role guards ship; pointcut-style method security remains out of scope | 2026-12-13, authentication increment |
 | 0020 | Opt-in request-local principal (`with_principal`) + method-level `#[pre_authorize]` body guard, so service signatures need no `&Principal`; the propagated `SecurityContext` is unchanged | 2026-12-13, sample parity |

@@ -70,7 +70,7 @@ rust-boot/
 ├── rust-boot-data-sqlx/        # sqlx integration (feature: data-sqlx)
 ├── rust-boot-data-diesel/      # Diesel integration (feature: data-diesel)
 ├── rust-boot-actuator/         # health / metrics / info endpoints (thin layer over observability)
-├── rust-boot-messaging/        # ContextCarrier message binding + dummy loopback (no broker in v1)
+├── rust-boot-messaging/        # ContextCarrier message binding + dummy loopback + broker adapter (ADR-0031)
 ├── rust-boot-cache/            # Cache/CacheManager boundary + simple/Moka/Redis/Valkey providers
 ├── rust-boot-secrets/          # SecretManager boundary over secret-vault (ADR-0030)
 ├── rust-boot-test/             # test slicing, partial-context harness, mock seams
@@ -87,7 +87,7 @@ rust-boot/
 | **rust-boot-http-client** | Outbound HTTP client (`reqwest` wrapper) that reads `RequestContext` and injects correlation-id / authorized bearer / W3C trace headers per the propagation policy (ADR-0006). Separate from `web` so non-web apps use it. | `reqwest`, `http`, `rust-boot-core`, `rust-boot-observability` | **Yes** — `http-client` feature |
 | **rust-boot-security** | `SecurityContext` (typed credentials via `SecretString`), auth extractors (`CurrentUser`/`RequireAuth`), and authentication (ADR-0020, ADR-0022): `Principal`, `Authenticator`, `JwtAuthenticator` (`jwt` / `jwt-jwks` features), browser sessions (`SessionStore`/`SessionAuthenticator`/CSRF under `session`), role guards (`RequireAnyRole`). | `rust-boot-core`, `axum`, `http`; optional `jsonwebtoken`, `reqwest`, `uuid`, `subtle` | **Yes** — `security` feature (`security-jwt`, `security-jwt-jwks`, `security-session` for JWT/session) |
 | **rust-boot-observability** | Tracing/logging/OTel integration: per-request spans, correlation-id attachment, redaction. Actuator consumes this. | `tracing`, `tracing-subscriber`, `tracing-opentelemetry`, `opentelemetry`, `rust-boot-core` | **Yes** — `observability` feature |
-| **rust-boot-messaging** | The event-side `ContextCarrier` binding — `MessageHeaders`, envelope/handler contracts, publish/consume propagation rules, and a dummy `LoopbackBus` (increment 12). **No broker in v1**: a real transport needs its own ADR (ADR-0006). | `rust-boot-core` | **Yes** — `messaging` feature |
+| **rust-boot-messaging** | The event-side `ContextCarrier` binding — `MessageHeaders`, envelope/handler contracts, publish/consume propagation rules, and a dummy `LoopbackBus` (increment 12) — plus wrapper-only broker adapters per **ADR-0031** / HLD-06 / LLD-12 (proposed, pending review): `MessageTransport` SPI over Kafka/Confluent (`rdkafka`), RabbitMQ (`lapin`), AMQP 1.0/ActiveMQ (`fe2o3-amqp`), Pulsar (`pulsar`) and IBM MQ (`mqi`). No protocol implementation and no broker auto-registration. | `rust-boot-core`; optional broker clients | **Yes** — `messaging` feature (+ `messaging-*` umbrella features) |
 | **rust-boot-cache** | Cache abstraction (`Cache`, `CacheManager`, serde `CacheExt`) plus in-memory (`simple`, default), Moka, Redis and Valkey providers; provider is a Cargo feature, `cache.type` selects at runtime (ADR-0028). | `rust-boot-core`, `tokio`, `serde`, `async-trait`; optional `moka`, `redis`, `valkey-glide` | **Yes** — `cache` feature (+ `cache-moka`, `cache-redis`, `cache-valkey`) |
 | **rust-boot-secrets** | Secret management boundary: `SecretManager` + `SecretRef` + `SecretsConfig`, `SecretVaultManager` adapter over `secret-vault`, `SecretVaultLifecycle`; env/files base sources and optional AWS/GCP/Azure/Vault providers plus AEAD memory encryption (ADR-0030). | `rust-boot-core`, `secret-vault` (exact pin), `secret-vault-value`, `tokio`, `serde`, `async-trait`, `thiserror`; optional `azure_core`, `aws-sdk-secretsmanager` | **Yes** — `secrets` feature (+ `secrets-aws`, `secrets-gcp`, `secrets-azure`, `secrets-vault`, `secrets-memory-encryption`) |
 | **rust-boot-data** | The narrow data-access trait boundary (pool acquisition + executor/tx), the transaction guard type, repository traits, migration glue. **ORM-agnostic.** | `tokio`, `async-trait`, `thiserror` | **Yes** — `data` base (no concrete ORM) |
@@ -120,7 +120,7 @@ flowchart TD
     dsqlx["rust-boot-data-sqlx"]
     ddiesel["rust-boot-data-diesel"]
     act["rust-boot-actuator"]
-    msg["rust-boot-messaging<br/>(carrier binding, no broker)"]
+    msg["rust-boot-messaging<br/>(carrier binding + broker adapters, ADR-0031)"]
     cache["rust-boot-cache<br/>(simple · moka · redis · valkey)"]
     secrets["rust-boot-secrets<br/>(SecretManager · secret-vault)"]
     sv["secret-vault (external)"]
