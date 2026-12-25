@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1](https://github.com/rust-boot/rust-boot-framework/compare/rust-boot-framework-v0.4.0...rust-boot-framework-v0.4.1) - 2026-12-25
+
+### Added
+
+- add security audit workflow and crate documentation across workspace
+- add rust-boot-secrets crate and secret management support via secret-vault
+
+### Other
+
+- upgrade unsafe_code lint from deny to forbid across all crates
+
 ## [0.4.0](https://github.com/rust-boot/rust-boot-framework/compare/rust-boot-framework-v0.3.0...rust-boot-framework-v0.4.0) - 2026-12-23
 
 ### Added
