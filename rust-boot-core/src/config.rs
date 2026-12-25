@@ -54,6 +54,7 @@ pub struct ConfigComponentDescriptor {
 }
 
 /// Every registered `#[config]` struct (ADR-0007 distributed slice).
+#[allow(unsafe_code)]
 #[distributed_slice]
 pub static CONFIG_COMPONENTS: [&'static ConfigComponentDescriptor];
 

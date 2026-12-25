@@ -7,7 +7,10 @@ rust-version.workspace = true
 authors.workspace = true
 repository.workspace = true
 documentation = "https://docs.rs/rust-boot-data-sqlx"
+readme = "README.md"
 description = "sqlx integration over the owned-Tx data boundary (full starter parity)."
+keywords = ["sqlx", "database", "sql", "transactions"]
+categories = ["database"]
 
 [dependencies]
 async-trait = { workspace = true }

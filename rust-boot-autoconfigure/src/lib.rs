@@ -1,3 +1,5 @@
+#![deny(unsafe_code)]
+
 //! `rust-boot-autoconfigure` — compile-time conditional wiring for
 //! `rust-boot` starters.
 //!

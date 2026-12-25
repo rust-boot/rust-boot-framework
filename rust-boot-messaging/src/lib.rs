@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! `rust-boot-messaging` — the `ContextCarrier` binding for message headers,
 //! plus a dummy in-process transport.
 //!

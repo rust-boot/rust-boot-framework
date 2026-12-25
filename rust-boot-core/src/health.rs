@@ -171,6 +171,7 @@ impl HealthIndicatorDescriptor {
 }
 
 /// Every registered health indicator (ADR-0007 distributed slice).
+#[allow(unsafe_code)]
 #[distributed_slice]
 pub static HEALTH_INDICATORS: [&'static HealthIndicatorDescriptor];
 
@@ -283,10 +284,12 @@ mod tests {
         }
     }
 
+    #[allow(unsafe_code)]
     #[linkme::distributed_slice(HEALTH_INDICATORS)]
     static LIVE: &HealthIndicatorDescriptor =
         &HealthIndicatorDescriptor::new("live", || std::sync::Arc::new(Live));
 
+    #[allow(unsafe_code)]
     #[linkme::distributed_slice(HEALTH_INDICATORS)]
     static READY: &HealthIndicatorDescriptor =
         &HealthIndicatorDescriptor::new("ready", || std::sync::Arc::new(Ready));

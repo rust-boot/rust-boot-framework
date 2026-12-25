@@ -7,7 +7,10 @@ rust-version.workspace = true
 authors.workspace = true
 repository.workspace = true
 documentation = "https://docs.rs/rust-boot-core"
+readme = "README.md"
 description = "Application context, compile-time component registry, lifecycle, request-context propagation."
+keywords = ["spring-boot", "dependency-injection", "di", "config", "context"]
+categories = ["rust-patterns", "config", "asynchronous"]
 
 [dependencies]
 # re-exported so generated code can reach linkme (ADR-0007)

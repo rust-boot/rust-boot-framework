@@ -1,3 +1,5 @@
+#![deny(unsafe_code)]
+
 //! `rust-boot-secrets` — the secret-management boundary (ADR-0030, HLD-05,
 //! LLD-11).
 //!

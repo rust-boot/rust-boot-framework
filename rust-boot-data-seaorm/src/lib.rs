@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! `rust-boot-data-seaorm` — SeaORM integration (default data stack,
 //! ADR-0004/0017).
 //!

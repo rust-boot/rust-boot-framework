@@ -103,6 +103,7 @@ pub fn secrets_anchor() {}
 
 /// Static registration (ADR-0007), order 50: secrets are available to every
 /// later module (cache is 150, http-client is 200).
+#[allow(unsafe_code)]
 #[::rust_boot_core::__private::linkme::distributed_slice(::rust_boot_core::AUTOCONFIGURE_MODULES)]
 #[linkme(crate = ::rust_boot_core::__private::linkme)]
 static SECRETS_MODULE: &AutoConfigureModuleDescriptor = &AutoConfigureModuleDescriptor::new(

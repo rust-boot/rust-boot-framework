@@ -7,7 +7,10 @@ rust-version.workspace = true
 authors.workspace = true
 repository.workspace = true
 documentation = "https://docs.rs/rust-boot-test"
+readme = "README.md"
 description = "Test slicing, partial-context harness, mock seams."
+keywords = ["testing", "mock", "test-harness", "dependency-injection"]
+categories = ["development-tools", "web-programming"]
 
 [dependencies]
 rust-boot-core = { workspace = true }

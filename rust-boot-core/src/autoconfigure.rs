@@ -91,6 +91,7 @@ impl AutoConfigureModuleDescriptor {
 
 /// Every registered autoconfigure module (ADR-0007 distributed slice).
 /// Empty unless a starter crate with the matching Cargo feature is linked.
+#[allow(unsafe_code)]
 #[linkme::distributed_slice]
 pub static AUTOCONFIGURE_MODULES: [&'static AutoConfigureModuleDescriptor];
 
@@ -199,6 +200,7 @@ mod tests {
     }
 
     // order 10: provides ClientDefault
+    #[allow(unsafe_code)]
     #[linkme::distributed_slice(AUTOCONFIGURE_MODULES)]
     static M_CLIENT: &AutoConfigureModuleDescriptor = &AutoConfigureModuleDescriptor::new(
         "test:client",
@@ -211,6 +213,7 @@ mod tests {
     );
 
     // order 20: requires ClientDefault, backs off if NeedsClient present
+    #[allow(unsafe_code)]
     #[linkme::distributed_slice(AUTOCONFIGURE_MODULES)]
     static M_NEEDS: &AutoConfigureModuleDescriptor = &AutoConfigureModuleDescriptor::new(
         "test:needs",
@@ -223,6 +226,7 @@ mod tests {
     );
 
     // order 30: requires NeedsClient → sees it via module M_NEEDS's provides chain
+    #[allow(unsafe_code)]
     #[linkme::distributed_slice(AUTOCONFIGURE_MODULES)]
     static M_SECOND: &AutoConfigureModuleDescriptor = &AutoConfigureModuleDescriptor::new(
         "test:second",

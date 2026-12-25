@@ -72,6 +72,7 @@ impl ControllerDescriptor {
 /// All registered controllers (ADR-0007 distributed slice). Assembled by the
 /// linker from `#[controller]` registrations; order is unspecified — always go
 /// through [`sorted_controllers`] for a deterministic view.
+#[allow(unsafe_code)]
 #[distributed_slice]
 pub static CONTROLLERS: [ControllerDescriptor];
 

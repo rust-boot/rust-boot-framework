@@ -1,3 +1,5 @@
+#![deny(unsafe_code)]
+
 //! `rust-boot-cache` — the caching boundary: [`Cache`], [`CacheManager`], and
 //! serde helpers ([`CacheExt`]), plus pluggable providers (ADR-0028).
 //!

@@ -1,3 +1,5 @@
+#![deny(unsafe_code)]
+
 //! `rust-boot-web` — the HTTP server layer built on `axum` and `tower`.
 //!
 //! # Capabilities

@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! `rust-boot-test` — the partial-context test harness.
 //!
 //! Two tiers:

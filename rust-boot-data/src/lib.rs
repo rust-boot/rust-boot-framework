@@ -1,3 +1,5 @@
+#![deny(unsafe_code)]
+
 //! `rust-boot-data` — the narrow data-access boundary (ADR-0004, 0010) and the
 //! shared `TxState` transaction guard (ADR-0015).
 //!
