@@ -27,9 +27,6 @@ secret-vault-value = { workspace = true }
 azure_core = { workspace = true, optional = true }
 aws-sdk-secretsmanager = { workspace = true, optional = true }
 
-[dev-dependencies]
-rust-boot-test = { workspace = true }
-
 [features]
 default = []
 

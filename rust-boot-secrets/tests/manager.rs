@@ -199,12 +199,12 @@ async fn aead_without_the_feature_is_a_config_error() {
 }
 
 #[tokio::test]
-async fn test_app_replace_dyn_substitutes_the_manager() {
+async fn replace_dyn_substitutes_the_manager() {
     let manager = Arc::new(rust_boot_secrets::InMemorySecretManager::with_secrets([(
         SecretRef::new("db/password"),
         rust_boot_core::SecretString::new("from-test".to_string().into_boxed_str()),
     )]));
-    let ctx = rust_boot_test::TestApp::new()
+    let ctx = rust_boot_core::AppContext::builder()
         .replace_dyn::<dyn SecretManager + Send + Sync>(manager)
         .build()
         .unwrap();
