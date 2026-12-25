@@ -126,7 +126,9 @@ fe2o3-amqp = { version = "0.18", default-features = false }
 pulsar = { version = "6.9", default-features = false }
 mqi = { version = "0.4", default-features = false }
 dlopen2 = "0.9"
-schema_registry_converter = { version = "6.1", default-features = false }
+# Exact pin: 6.1.0 pulls jsonschema 0.63 (regex ^1.13.2), which conflicts with
+# valkey-glide's pinned regex =1.13.1. 6.0.0 uses jsonschema 0.59 and resolves cleanly.
+schema_registry_converter = { version = "=6.0.0", default-features = false }
 
 # ---- misc ----
 thiserror = "2"

@@ -316,7 +316,7 @@ connection design and is a separate decision.
 |---|---|---|---|
 | `kafka` | `rdkafka` 0.40 | Apache Kafka | `KafkaTransport` |
 | `confluent-kafka` (= `kafka`) | `rdkafka` 0.40 | Confluent Cloud / Confluent Platform | `KafkaTransport` |
-| `kafka-schema-registry` (= `kafka`) | `schema_registry_converter` 6.1 | Confluent Schema Registry (optional framing) | helper over `KafkaTransport` |
+| `kafka-schema-registry` (= `kafka`) | `schema_registry_converter` 6.0 (exact pin) | Confluent Schema Registry (optional framing) | helper over `KafkaTransport` |
 | `rabbitmq` | `lapin` 4.13 | RabbitMQ (AMQP 0-9-1) | `RabbitMqTransport` |
 | `amqp` | `fe2o3-amqp` 0.18 | Any AMQP 1.0 broker | `AmqpTransport` |
 | `activemq` (= `amqp`) | `fe2o3-amqp` 0.18 | ActiveMQ Classic / Artemis (AMQP 1.0) | `AmqpTransport` |
@@ -324,9 +324,9 @@ connection design and is a separate decision.
 | `ibm-mq` | `mqi` 0.4 | IBM MQ (via `dlopen2` at runtime) | `IbmMqTransport` |
 
 Umbrella features in `rust-boot-framework`: `messaging` (base crate) plus
-`messaging-kafka`, `messaging-confluent-kafka`, `messaging-amqp`,
-`messaging-activemq`, `messaging-rabbitmq`, `messaging-pulsar`,
-`messaging-ibm-mq`. `docs.rs` does not enable all features for this crate because
+`messaging-kafka`, `messaging-confluent-kafka`, `messaging-kafka-schema-registry`,
+`messaging-amqp`, `messaging-activemq`, `messaging-rabbitmq`,
+`messaging-pulsar`, `messaging-ibm-mq`. `docs.rs` does not enable all features for this crate because
 native build dependencies would make the documentation build fragile.
 
 ---

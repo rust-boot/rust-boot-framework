@@ -78,6 +78,7 @@
 //! | `messaging` | `rust-boot-messaging` (`MessageHeaders`, `MessageEnvelope`, `LoopbackBus`, `MessageTransport`) | <https://docs.rs/rust-boot-messaging> |
 //! | `messaging-kafka` | `rust-boot-messaging/kafka` (Kafka + Confluent via `rdkafka`) | <https://docs.rs/rust-boot-messaging> |
 //! | `messaging-confluent-kafka` | `rust-boot-messaging/confluent-kafka` (alias of `kafka`) | <https://docs.rs/rust-boot-messaging> |
+//! | `messaging-kafka-schema-registry` | `rust-boot-messaging/kafka-schema-registry` (Confluent Schema Registry helper) | <https://docs.rs/rust-boot-messaging> |
 //! | `messaging-rabbitmq` | `rust-boot-messaging/rabbitmq` (AMQP 0-9-1 via `lapin`) | <https://docs.rs/rust-boot-messaging> |
 //! | `messaging-amqp` | `rust-boot-messaging/amqp` (AMQP 1.0 via `fe2o3-amqp`) | <https://docs.rs/rust-boot-messaging> |
 //! | `messaging-activemq` | `rust-boot-messaging/activemq` (AMQP 1.0 alias) | <https://docs.rs/rust-boot-messaging> |

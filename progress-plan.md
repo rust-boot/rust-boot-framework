@@ -84,7 +84,7 @@
 > `MessageTransport` SPI with capabilities, automatic/manual acknowledgement,
 > shared retry/DLQ, explicit `transport_from_config`, no `-core`/per-provider
 > crates and no auto-registration in v1. Shared contract and adapters are
-> implemented in `rust-boot-messaging` (`--all-features` compiles; 71 unit tests
+> implemented in `rust-boot-messaging` (`--all-features` compiles; 72 unit tests
 > pass). Full implementation plan: `rust-boot-messaging-implementation-plan.md`.
 
 This document is the working plan. It records what exists, what is half-finished, and the
@@ -1040,8 +1040,9 @@ integration tests remain env-gated.
       blocking worker threads, syncpoint commit/backout, property mapping; queue
       destinations supported, topic destinations deferred with a named config error.
 - [x] **Optional schema registry:** `schema_registry.rs` (`build_settings`) behind
-      `kafka-schema-registry`; `schema_registry_converter` 6.1 without its `json`
-      feature due the workspace `regex` pin conflict.
+      `kafka-schema-registry`; `schema_registry_converter` pinned to `=6.0.0` with
+      `futures`, `avro`, `json`, `rustls_tls` (6.1.0 would require `regex ^1.13.2`,
+      conflicting with `valkey-glide`/`glide-core` pin `regex =1.13.1`).
 - [x] **Umbrella features:** `rust-boot-framework/Cargo.toml` adds `messaging-kafka`,
       `messaging-confluent-kafka`, `messaging-amqp`, `messaging-activemq`,
       `messaging-rabbitmq`, `messaging-pulsar`, `messaging-ibm-mq`.
@@ -1049,7 +1050,7 @@ integration tests remain env-gated.
       and an MSRV `--all-features` check; `.github/workflows/ci.yml` installs
       `cmake libssl-dev pkg-config`; framework docs.rs metadata excludes native
       messaging broker features.
-- [x] **Verification:** `--all-features` compiles; 71 messaging unit tests pass;
+- [x] **Verification:** `--all-features` compiles; 72 messaging unit tests pass;
       default build keeps 50 tests; clippy `-D warnings` clean on default and
       `--all-features`; see below for workspace verification.
 - [ ] **Deferred:** real-broker Docker integration tests (env-gated
@@ -1160,7 +1161,7 @@ Current expected state: `./ci.sh --live` is green end to end — 12 gates, 40 fe
 combinations checked standalone, the data-starter exclusion negative check, packaging
 metadata, rustdoc, MSRV **1.99 verified**, and the live demo smoke. Workspace tests:
 **509** default-feature tests (2026-12-25; `rust-boot-messaging --all-features` adds the
-71-test broker suite — includes the session/CSRF, web-hardening, audit, request-deadline,
+72-test broker suite — includes the session/CSRF, web-hardening, audit, request-deadline,
 named-client, cache, secret-management and sample secret-wiring suites). Libraries *and* test targets are
 clippy-clean under `-D warnings` (the old `new_without_default` noise in
 `rust-boot-macros` fakes was silenced with a stated reason, not tolerated).
@@ -1172,7 +1173,7 @@ clippy-clean under `-D warnings` (the old `new_without_default` noise in
 1. **Messaging broker adapters (issue #29) — implemented behind Cargo features
    (2026-12-25):** ADR-0031, HLD-06, LLD-12 and cross-doc updates are written; the
    shared contract and adapters are implemented in `rust-boot-messaging`
-   (`--all-features` compiles; 71 unit tests pass). Remaining: env-gated real-broker
+   (`--all-features` compiles; 72 unit tests pass). Remaining: env-gated real-broker
    integration tests, IBM MQ topic destinations, and docs.rs/CI verification. See
    `rust-boot-messaging-implementation-plan.md`.
 2. ~~increments 6a, 7, 8, 9, 10, 11, 12, 13~~ — all shipped (data guard +

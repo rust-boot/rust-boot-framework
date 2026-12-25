@@ -30,7 +30,7 @@ pulsar = { workspace = true, optional = true, features = ["tokio-rustls-runtime-
 # `mqai` is required by mqi 0.4.1's own dlopen2 test module (upstream cfg bug).
 mqi = { workspace = true, optional = true, features = ["dlopen2", "mqai", "mqc_9_3_0_0"] }
 dlopen2 = { workspace = true, optional = true }
-schema_registry_converter = { workspace = true, optional = true, features = ["futures", "avro", "rustls_tls"] }
+schema_registry_converter = { workspace = true, optional = true, features = ["futures", "avro", "json", "rustls_tls"] }
 
 [features]
 default = []

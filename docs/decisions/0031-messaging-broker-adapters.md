@@ -40,7 +40,7 @@ are chosen, and what contract applications see.
 | Broker | Chosen crate | Version | License | Declared MSRV | Notes |
 |---|---|---|---|---|---|
 | Apache Kafka | `rdkafka` | 0.40.0 | MIT | 1.74 | Mature `librdkafka` wrapper (`FutureProducer`, `StreamConsumer`), SASL/TLS/compression, consumer groups, EOS. ~49.2M downloads. |
-| Confluent Kafka | same `rdkafka` adapter; optional `schema_registry_converter` | 0.40.0 / 6.1.0 | MIT / MIT OR Apache-2.0 | 1.74 / 1.89 | Confluent Cloud is Kafka-protocol compatible (`sasl_ssl`/`PLAIN`). Schema Registry is an optional feature, not needed for raw bytes/JSON. |
+| Confluent Kafka | same `rdkafka` adapter; optional `schema_registry_converter` | 0.40.0 / 6.0.0 (exact pin) | MIT / MIT OR Apache-2.0 | 1.74 / 1.88 | Confluent Cloud is Kafka-protocol compatible (`sasl_ssl`/`PLAIN`). Schema Registry is an optional feature, not needed for raw bytes/JSON. |
 | RabbitMQ | `lapin` | 4.13.1 | MIT | 1.91.0 | Standard async AMQP 0-9-1 client; auto-recovery, manual ack/nack, `FieldTable` headers. |
 | AMQP | `fe2o3-amqp` | 0.18.4 | MIT/Apache-2.0 | 1.85.0 | Pure-Rust AMQP 1.0: `Connection`, `Session`, `Sender`, `Receiver`, `accept`/`reject`/`release`. |
 | ActiveMQ | same `fe2o3-amqp` adapter | 0.18.4 | MIT/Apache-2.0 | 1.85.0 | ActiveMQ Classic and Artemis both speak AMQP 1.0. No maintained OpenWire Rust crate. |
@@ -305,9 +305,9 @@ ibm-mq = ["dep:mqi"]
 
 In `rust-boot-framework`, keep `messaging = ["dep:rust-boot-messaging"]` and add
 umbrella features `messaging-kafka`, `messaging-confluent-kafka`,
-`messaging-amqp`, `messaging-activemq`, `messaging-rabbitmq`,
-`messaging-pulsar`, `messaging-ibm-mq`, each forwarding to the corresponding
-`rust-boot-messaging/*` feature.
+`messaging-kafka-schema-registry`, `messaging-amqp`, `messaging-activemq`,
+`messaging-rabbitmq`, `messaging-pulsar`, `messaging-ibm-mq`, each forwarding to
+the corresponding `rust-boot-messaging/*` feature.
 
 `docs.rs` must **not** use `all-features = true` for `rust-boot-messaging`: native
 `librdkafka`, `protoc` and IBM MQ client builds would make docs.rs builds fragile.
@@ -401,9 +401,11 @@ Use default features only or an explicit pure-Rust subset.
    used instead of `cmake-build`, so cmake is not required for Kafka. Split
    `kafka`/`kafka-tls` only if build time becomes a real problem.
 3. **Confluent Schema Registry:** optional `kafka-schema-registry` feature.
-   `schema_registry_converter` enables `futures`, `avro` and `rustls_tls`; its `json`
-   feature is omitted because `jsonschema 0.63` requires `regex ^1.13.2`, conflicting
-   with `valkey-glide`'s pinned `regex =1.13.1` in the workspace.
+   `schema_registry_converter` is pinned to `=6.0.0` and enables `futures`, `avro`,
+   `json` and `rustls_tls`. `6.1.0` pulls `jsonschema 0.63`, which requires
+   `regex ^1.13.2`, conflicting with `valkey-glide`'s `glide-core` pin
+   `regex =1.13.1`; `6.0.0` uses `jsonschema 0.59` and resolves cleanly alongside
+   `valkey-glide`.
 4. **Auto-configuration:** not in v1; explicit construction, with
    `transport_from_config(&config)` for config-driven selection.
 
@@ -414,7 +416,7 @@ Use default features only or an explicit pure-Rust subset.
   all broker adapters implemented behind their features:
   `broker::{kafka, rabbitmq, amqp, pulsar, ibm_mq}` and optional
   `schema_registry.rs`.
-- `rust-boot-messaging --all-features` compiles and its unit tests pass (71 tests);
+- `rust-boot-messaging --all-features` compiles and its unit tests pass (72 tests);
   default build keeps the 50-test contract suite.
 - `rdkafka` uses its default configure/make build (`cmake-build` removed); `libz` is
   enabled.

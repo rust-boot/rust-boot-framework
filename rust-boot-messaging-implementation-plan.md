@@ -27,7 +27,7 @@ Recommended adapters:
 | Issue item | Recommended crate | Version | License | Declared MSRV | Last release | Notes |
 |---|---|---|---|---|---|---|
 | Apache Kafka | [`rdkafka`](https://crates.io/crates/rdkafka) | 0.40.0 | MIT | 1.74 | 2026-11-21 | Mature `librdkafka` wrapper (`FutureProducer`, `StreamConsumer`), SASL/TLS/compression, consumer groups, EOS. ~49.2M downloads. |
-| Confluent Kafka | same `rdkafka` adapter; optional Schema Registry via [`schema_registry_converter`](https://crates.io/crates/schema_registry_converter) | 0.40.0 / 6.1.0 | MIT / MIT OR Apache-2.0 | 1.74 / 1.89 | 2026-11-21 / 2026-11-26 | Confluent Cloud is Kafka-protocol compatible (SASL_SSL/PLAIN). Schema Registry is an extra feature, not needed for raw bytes/JSON. |
+| Confluent Kafka | same `rdkafka` adapter; optional Schema Registry via [`schema_registry_converter`](https://crates.io/crates/schema_registry_converter) | 0.40.0 / 6.0.0 (exact pin) | MIT / MIT OR Apache-2.0 | 1.74 / 1.88 | 2026-11-21 / published 6.0.0 | Confluent Cloud is Kafka-protocol compatible (SASL_SSL/PLAIN). Schema Registry is an extra feature, not needed for raw bytes/JSON. |
 | RabbitMQ | [`lapin`](https://crates.io/crates/lapin) | 4.13.1 | MIT | 1.91.0 | 2026-12-24 | Standard async AMQP 0-9-1 client; auto-recovery, manual ack/nack, `FieldTable` headers. ~15.6M downloads. |
 | AMQP | [`fe2o3-amqp`](https://crates.io/crates/fe2o3-amqp) | 0.18.4 | MIT/Apache-2.0 | 1.85.0 | 2026-10-21 | Pure-Rust AMQP 1.0 implementation: `Connection`, `Session`, `Sender`, `Receiver`, `accept`/`reject`/`release`. ~5.1M downloads. |
 | ActiveMQ | same `fe2o3-amqp` adapter | 0.18.4 | MIT/Apache-2.0 | 1.85.0 | 2026-10-21 | ActiveMQ Classic and Artemis both speak AMQP 1.0. There is no maintained OpenWire Rust crate. |
@@ -388,8 +388,8 @@ Each transport holds its own `PropagationPolicy` (default
 - `rust-boot-framework/Cargo.toml`:
   - Keep `messaging = ["dep:rust-boot-messaging"]`.
   - Add umbrella features: `messaging-kafka`, `messaging-confluent-kafka`,
-    `messaging-amqp`, `messaging-activemq`, `messaging-rabbitmq`,
-    `messaging-pulsar`, `messaging-ibm-mq`, each forwarding to the
+    `messaging-kafka-schema-registry`, `messaging-amqp`, `messaging-activemq`,
+    `messaging-rabbitmq`, `messaging-pulsar`, `messaging-ibm-mq`, each forwarding to the
     corresponding `rust-boot-messaging/*` feature.
 - `rust-boot-messaging/Cargo.toml`:
 
@@ -405,8 +405,9 @@ pulsar = { version = "6.9", optional = true, default-features = false, features 
 # `mqai` is required by mqi 0.4.1's own dlopen2 test module (upstream cfg bug).
 mqi = { version = "0.4", optional = true, default-features = false, features = ["dlopen2", "mqai", "mqc_9_3_0_0"] }
 dlopen2 = { version = "0.9", optional = true }
-# `json` omitted: jsonschema 0.63 needs regex ^1.13.2, valkey-glide pins regex =1.13.1.
-schema_registry_converter = { version = "6.1", optional = true, default-features = false, features = ["futures", "avro", "rustls_tls"] }
+# Exact pin: 6.1.0 needs jsonschema 0.63 (regex ^1.13.2), conflicting with
+# valkey-glide/glide-core regex =1.13.1; 6.0.0 uses jsonschema 0.59.
+schema_registry_converter = { version = "=6.0.0", optional = true, default-features = false, features = ["futures", "avro", "json", "rustls_tls"] }
 futures-util = { version = "0.3", optional = true, default-features = false, features = ["std"] }
 
 [features]
@@ -426,7 +427,7 @@ Split `kafka` and `kafka-tls` if build time matters.
 
 **Implementation status (2026-12-25):** the shared contract and all adapters are
 implemented behind these features. `cargo test -p rust-boot-messaging
---all-features` runs 71 unit tests. IBM MQ v1 supports queue destinations only;
+--all-features` runs 72 unit tests. IBM MQ v1 supports queue destinations only;
 `destination-type: topic` fails fast with a config error. Real-broker Docker
 integration tests remain env-gated.
 

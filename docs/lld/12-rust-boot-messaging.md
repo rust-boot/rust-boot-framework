@@ -17,7 +17,7 @@ document `rust-boot-messaging-implementation-plan.md`.
 **Status:** implemented behind Cargo features (2026-12-25). The default build keeps
 the v1 contract (`MessageHeaders`, `MessageEnvelope`, `MessageHandler`, propagation
 helpers, `LoopbackBus`); adapters exist under `broker/*` and `schema_registry.rs`.
-Unit tests pass with `--all-features` (71 tests); real-broker integration tests are
+Unit tests pass with `--all-features` (72 tests); real-broker integration tests are
 env-gated (`RUST_BOOT_MESSAGING_IT=1`).
 
 ---
@@ -85,7 +85,7 @@ fe2o3-amqp = { version = "0.18", optional = true, default-features = false, feat
 pulsar = { version = "6.9", optional = true, default-features = false, features = ["tokio-rustls-runtime-ring", "compression", "telemetry", "protobuf-src"] }
 mqi = { version = "0.4", optional = true, default-features = false, features = ["dlopen2", "mqai", "mqc_9_3_0_0"] }
 dlopen2 = { version = "0.9", optional = true }
-schema_registry_converter = { version = "6.1", optional = true, default-features = false, features = ["futures", "avro", "rustls_tls"] }
+schema_registry_converter = { version = "=6.0.0", optional = true, default-features = false, features = ["futures", "avro", "json", "rustls_tls"] }
 futures-util = { version = "0.3", optional = true, default-features = false, features = ["std"] }
 
 [dev-dependencies]
@@ -119,8 +119,10 @@ Notes:
   time outweighs the `protoc` prerequisite.
 - `mqi` enables `mqai` as well as `dlopen2`/`mqc_9_3_0_0` because mqi 0.4.1's own
   `dlopen2` test module references `MqaiLibrary` without gating it on `mqai`.
-- `schema_registry_converter`'s `json` feature is omitted: `jsonschema 0.63` requires
-  `regex ^1.13.2`, conflicting with `valkey-glide`'s pinned `regex =1.13.1`.
+- `schema_registry_converter` is pinned to `=6.0.0` (with `json` enabled): `6.1.0`
+  pulls `jsonschema 0.63` (`regex ^1.13.2`), conflicting with `valkey-glide`'s
+  `glide-core` pin `regex =1.13.1`; `6.0.0` uses `jsonschema 0.59` and resolves with
+  `regex 1.13.1`.
 
 ### 1.2 Umbrella features (`rust-boot-framework/Cargo.toml`)
 
@@ -128,6 +130,7 @@ Notes:
 messaging = ["dep:rust-boot-messaging"]
 messaging-kafka = ["messaging", "rust-boot-messaging/kafka"]
 messaging-confluent-kafka = ["messaging", "rust-boot-messaging/confluent-kafka"]
+messaging-kafka-schema-registry = ["messaging-kafka", "rust-boot-messaging/kafka-schema-registry"]
 messaging-amqp = ["messaging", "rust-boot-messaging/amqp"]
 messaging-activemq = ["messaging", "rust-boot-messaging/activemq"]
 messaging-rabbitmq = ["messaging", "rust-boot-messaging/rabbitmq"]
@@ -747,7 +750,7 @@ Contract:
 ## 11. Build prerequisites and MSRV
 
 - Workspace MSRV: `1.99` (`Cargo.toml`); chosen crates declare 1.74 (`rdkafka`), 1.89
-  (`schema_registry_converter`), 1.91 (`lapin`), 1.85 (`fe2o3-amqp`), 1.95 (`mqi`);
+  (`schema_registry_converter` 6.0.0), 1.91 (`lapin`), 1.85 (`fe2o3-amqp`), 1.95 (`mqi`);
   `pulsar` 6.9.1 declares no MSRV and must be checked explicitly on 1.99.
 - Native prerequisites: OpenSSL build toolchain (and `make`) for `rdkafka` with
   `ssl-vendored`; cmake for `pulsar`'s `protobuf-src` (or a working `protoc` if
