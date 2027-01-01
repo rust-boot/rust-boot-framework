@@ -10,6 +10,13 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
@@ -22,7 +29,7 @@ jobs:
   ci:
     name: Gates (stable)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -33,10 +40,14 @@ jobs:
       # pulsar (protobuf-src via cmake), ibm-mq (dlopen2, no IBM client
       # needed at build time).
       - name: Install messaging build prerequisites
-        run: sudo apt-get update && sudo apt-get install -y cmake libssl-dev libsasl2-dev pkg-config
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake libssl-dev libsasl2-dev pkg-config
       - uses: Swatinem/rust-cache@v2
         with:
           prefix-key: rust-boot-v1
+          cache-on-failure: true
       - name: ci.sh
         run: ./ci.sh --live
 
@@ -57,9 +68,13 @@ jobs:
         with:
           toolchain: ${{ steps.msrv.outputs.version }}
       - name: Install messaging build prerequisites
-        run: sudo apt-get update && sudo apt-get install -y cmake libssl-dev libsasl2-dev pkg-config
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake libssl-dev libsasl2-dev pkg-config
       - uses: Swatinem/rust-cache@v2
         with:
           prefix-key: rust-boot-msrv
+          cache-on-failure: true
       - run: cargo check --workspace --all-targets
       - run: cargo check -p rust-boot-messaging --all-features
