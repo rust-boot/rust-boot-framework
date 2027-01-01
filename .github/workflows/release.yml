@@ -59,6 +59,14 @@ jobs:
         with:
           fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
+      # release-plz runs cargo-semver-checks, which builds crates with all
+      # features enabled. rust-boot-messaging then needs the same native
+      # prerequisites as in ci.yml (sasl2-sys, rdkafka, protobuf-src).
+      - name: Install messaging build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake libssl-dev libsasl2-dev pkg-config
       - uses: Swatinem/rust-cache@v2
         with:
           prefix-key: rust-boot-release
