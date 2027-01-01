@@ -32,6 +32,18 @@ async fn serve(ctx: Arc<AppContext>) {
         return;
     }
 
+    // Start the in-app analytics consumer before serving so a Downstream A/B
+    // click's Kafka event is observed by the same application. A Kafka outage
+    // is logged and does not prevent the demo from serving.
+    let analytics_subscription =
+        match sample_rust_boot::analytics::start_consumer(ctx.config()).await {
+            Ok(subscription) => subscription,
+            Err(e) => {
+                tracing::error!(error = %e, "analytics Kafka consumer failed to start");
+                None
+            }
+        };
+
     let app = match sample_rust_boot::app_router(Arc::clone(&ctx)) {
         Ok(app) => app,
         Err(e) => {
@@ -56,5 +68,11 @@ async fn serve(ctx: Arc<AppContext>) {
 
     if let Err(e) = axum::serve(listener, app).await {
         eprintln!("web: serve error: {e}");
+    }
+
+    if let Some(subscription) = analytics_subscription {
+        if let Err(e) = subscription.close().await {
+            tracing::warn!(error = %e, "analytics Kafka consumer close failed");
+        }
     }
 }

@@ -10,6 +10,7 @@ pub const CONTENT_TYPE_HEADER: &str = "content-type";
 
 /// Errors raised by the messaging seam.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum MessageError {
     /// Payload (de)serialisation failed.
     #[error("payload is not valid JSON: {0}")]
@@ -22,10 +23,49 @@ pub enum MessageError {
     Context(#[from] ContextError),
 
     /// A handler reported failure. `topic` is included because a transport
-    /// needs it to decide between retry / dead-letter / drop — decisions that
-    /// belong to a real broker adapter, not to this crate.
+    /// needs it to decide between retry / dead-letter / drop.
     #[error("handler for topic `{topic}` failed: {reason}")]
     Handler { topic: String, reason: String },
+
+    /// A broker transport operation failed (connect, publish, receive, …).
+    #[error("{broker} transport error: {reason}")]
+    Transport {
+        /// Broker label, e.g. `"kafka"` or `"rabbitmq"`.
+        broker: &'static str,
+        /// Adapter/client diagnostic.
+        reason: String,
+    },
+
+    /// Acknowledging, rejecting or committing a delivery failed.
+    #[error("{broker}: failed to settle delivery: {reason}")]
+    Ack {
+        /// Broker label, e.g. `"kafka"` or `"rabbitmq"`.
+        broker: &'static str,
+        /// Adapter/client diagnostic.
+        reason: String,
+    },
+
+    /// Configuration is invalid or selected a provider that is not compiled in.
+    #[error("messaging configuration error: {0}")]
+    Config(#[from] rust_boot_core::ConfigError),
+}
+
+impl MessageError {
+    /// Construct a transport error for `broker`.
+    pub fn transport(broker: &'static str, reason: impl Into<String>) -> Self {
+        Self::Transport {
+            broker,
+            reason: reason.into(),
+        }
+    }
+
+    /// Construct an acknowledgement error for `broker`.
+    pub fn ack(broker: &'static str, reason: impl Into<String>) -> Self {
+        Self::Ack {
+            broker,
+            reason: reason.into(),
+        }
+    }
 }
 
 /// One message on its way to (or out of) a transport.
@@ -40,6 +80,7 @@ pub struct MessageEnvelope {
     topic: String,
     headers: crate::MessageHeaders,
     payload: Vec<u8>,
+    key: Option<Vec<u8>>,
 }
 
 impl MessageEnvelope {
@@ -49,7 +90,41 @@ impl MessageEnvelope {
             topic: topic.into(),
             headers: crate::MessageHeaders::new(),
             payload: payload.into(),
+            key: None,
         }
+    }
+
+    /// Reconstruct an inbound message from its parts without extra clones.
+    pub fn from_parts(
+        topic: impl Into<String>,
+        headers: crate::MessageHeaders,
+        payload: impl Into<Vec<u8>>,
+    ) -> Self {
+        Self {
+            topic: topic.into(),
+            headers,
+            payload: payload.into(),
+            key: None,
+        }
+    }
+
+    /// Optional broker key (Kafka record key, Pulsar partition key, AMQP
+    /// message-id/subject). Absent by default.
+    #[must_use]
+    pub fn key(&self) -> Option<&[u8]> {
+        self.key.as_deref()
+    }
+
+    /// Attach a broker key (builder style).
+    #[must_use]
+    pub fn with_key(mut self, key: impl Into<Vec<u8>>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    /// Set or clear the broker key in place.
+    pub fn set_key(&mut self, key: Option<Vec<u8>>) {
+        self.key = key;
     }
 
     /// A JSON message; stamps `content-type: application/json` so a consumer
@@ -148,5 +223,24 @@ mod tests {
         let err = e.payload_json::<OrderPlaced>().unwrap_err();
         assert!(matches!(err, MessageError::Payload(_)), "{err:?}");
         assert!(err.to_string().contains("not valid JSON"), "{err}");
+    }
+
+    #[test]
+    fn key_is_optional_and_builder_attaches_it() {
+        let e = MessageEnvelope::new("orders", vec![1u8]);
+        assert_eq!(e.key(), None);
+        let e = e.with_key(b"order-7".to_vec());
+        assert_eq!(e.key(), Some(&b"order-7"[..]));
+    }
+
+    #[test]
+    fn from_parts_preserves_topic_headers_and_payload() {
+        let mut headers = crate::MessageHeaders::new();
+        headers.set("x-correlation-id", "c-1");
+        let e = MessageEnvelope::from_parts("orders", headers, vec![1u8, 2, 3]);
+        assert_eq!(e.topic(), "orders");
+        assert_eq!(e.headers().get("x-correlation-id"), Some("c-1"));
+        assert_eq!(e.payload(), &[1, 2, 3]);
+        assert_eq!(e.key(), None);
     }
 }

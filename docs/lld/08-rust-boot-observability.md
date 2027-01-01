@@ -163,7 +163,7 @@ defense-in-depth addition but is **deferred** — the highest-value rule
 
 ---
 
-## 4. Messaging crate — carrier binding (shipped increment 12; broker still v2)
+## 4. Messaging crate — carrier binding (shipped increment 12; broker adapters proposed in ADR-0031)
 
 `rust-boot-messaging` now ships the **binding**: `MessageHeaders`
 (`ContextCarrier`), `MessageEnvelope`, `MessageHandler`, `publish_headers` /
@@ -180,11 +180,17 @@ into attributes — so `context.propagation.headers = ["authorization"]` alone w
 put the caller's bearer on every consumer's topic. `publish_headers` drops the
 credential name regardless of config, and `consume_context` hides it on the way in.
 
-What remains **v2 and ADR-gated** is unchanged: a real transport (Kafka/AMQP/Redis)
-and its client-library-specific interceptor. `LoopbackBus` is intentionally not
-auto-configured (an app that gets an in-memory bus by default has a bug —
-ADR-0001), so the autoconfigure module list in LLD-02 §2 still has exactly one
-entry (`http-client`).
+The broker adapter design is now specified in **ADR-0031**, HLD-06
+(`docs/hld/06-messaging.md`) and LLD-12 (`docs/lld/12-rust-boot-messaging.md`):
+wrapper-only `MessageTransport` adapters over `rdkafka`, `lapin`, `fe2o3-amqp`,
+`pulsar` and `mqi`, with capabilities, automatic/manual acknowledgement, shared
+retry/DLQ policy, explicit `transport_from_config(&Config)` provider selection and
+per-publish/delivery `tracing` spans. It is proposed and not yet implemented.
+`LoopbackBus` is intentionally not auto-configured (an app that gets an in-memory
+bus by default has a bug — ADR-0001), and no messaging auto-configuration module is
+added in v1 (broker connection is async while `AutoConfigureFn` is synchronous), so
+the autoconfigure module list in LLD-02 §2 still has exactly one entry
+(`http-client`).
 
 ---
 

@@ -97,6 +97,13 @@ MATRIX=(
   "-p rust-boot-web"
   "-p rust-boot-web --features otel"
   "-p rust-boot-messaging"
+  "-p rust-boot-messaging --features kafka"
+  "-p rust-boot-messaging --features rabbitmq"
+  "-p rust-boot-messaging --features amqp"
+  "-p rust-boot-messaging --features activemq"
+  "-p rust-boot-messaging --features pulsar"
+  "-p rust-boot-messaging --features ibm-mq"
+  "-p rust-boot-messaging --features kafka-schema-registry"
   "-p rust-boot-test"
   "-p rust-boot-test --features web"
   "-p rust-boot-autoconfigure"
@@ -139,7 +146,7 @@ done
 [ "$FAILED" = "0" ] && note "${#MATRIX[@]} feature combinations check clean"
 
 step "harness tests under their own features (not just via unification)"
-for t in "-p rust-boot-test --features web" "-p rust-boot-messaging" "-p rust-boot-autoconfigure --features http-client" "-p rust-boot-security --features jwt-jwks" "-p rust-boot-cache --all-features" "-p rust-boot-autoconfigure --features cache" "-p rust-boot-secrets --all-features" "-p rust-boot-autoconfigure --all-features"; do
+for t in "-p rust-boot-test --features web" "-p rust-boot-messaging" "-p rust-boot-messaging --all-features" "-p rust-boot-autoconfigure --features http-client" "-p rust-boot-security --features jwt-jwks" "-p rust-boot-cache --all-features" "-p rust-boot-autoconfigure --features cache" "-p rust-boot-secrets --all-features" "-p rust-boot-autoconfigure --all-features"; do
   # shellcheck disable=SC2086
   if ! cargo test -q $t; then
     fail "cargo test $t"
@@ -218,6 +225,8 @@ if [ "${#CARGO_MSRV[@]}" -eq 0 ]; then
   note "toolchain ${MSRV} not installed — MSRV UNVERIFIED (install: rustup toolchain install ${MSRV})"
 elif ! "${CARGO_MSRV[@]}" check --workspace --all-targets -q; then
   fail "workspace does not build on the declared MSRV ${MSRV}"
+elif ! "${CARGO_MSRV[@]}" check -p rust-boot-messaging --all-features -q; then
+  fail "rust-boot-messaging broker features do not build on the declared MSRV ${MSRV}"
 else
   note "workspace checks clean on ${MSRV}"
 fi

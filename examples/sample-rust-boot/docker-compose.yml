@@ -1,6 +1,30 @@
 name: acme-sample-rust
 
 services:
+  kafka:
+    image: apache/kafka:3.9.0
+    container_name: acme-rust-kafka
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      # Dual listeners: `kafka:29092` for containers on acme-net and
+      # `localhost:9092` for a backend run outside Docker.
+      KAFKA_LISTENERS: "PLAINTEXT://0.0.0.0:29092,EXTERNAL://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:29092,EXTERNAL://localhost:9092,CONTROLLER://localhost:9093"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@localhost:9093"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    ports:
+      - "9092:9092"
+    networks:
+      - acme-net
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
     container_name: acme-rust-keycloak
@@ -28,6 +52,9 @@ services:
       RUST_BOOT_APP__SECURITY__ISSUER: "http://localhost:8081/realms/acme"
       RUST_BOOT_APP__SECURITY__JWK_SET_URI: "http://keycloak:8080/realms/acme/protocol/openid-connect/certs"
       RUST_BOOT_DATA__MIGRATE_ON_START: "true"
+      # Kafka analytics bus (application.yml defaults to localhost:9092 for
+      # local runs; inside the compose network the broker is kafka:29092).
+      RUST_BOOT_MESSAGING__KAFKA__BROKERS: "[kafka:29092]"
     # The `http-client` config prefix is hyphenated, which an env var cannot
     # address (`RUST_BOOT_HTTP_CLIENT__…` lands in a sibling `http_client`
     # tree — a recorded config gap), so downstream overrides ride as CLI args,
@@ -44,6 +71,8 @@ services:
       # from /app/secrets, so the demo PKI is mounted beside application.yml.
       - ./certs:/app/certs:ro
     depends_on:
+      kafka:
+        condition: service_started
       keycloak:
         condition: service_started
       downstream-jwt:

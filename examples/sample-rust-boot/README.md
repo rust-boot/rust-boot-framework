@@ -13,7 +13,11 @@ Spring Boot backend replaced by a rust-boot application.
 - Two downstream REST mocks called by the backend:
   - **downstream-jwt** — plain HTTP, authenticates the relayed `Authorization: Bearer` JWT
   - **downstream-mtls** — HTTPS with **mutual TLS** (client certificate) **and** the relayed JWT
-- Everything wired with **Docker Compose**
+- **Kafka analytics events** (ADR-0031): every Downstream A/B call publishes one JSON event
+  `{ user_id, downstream_url }` to the topic `downstream-call-events` (configurable), and
+  an in-app consumer on the same topic logs `analytic event received` with the user id and
+  downstream URL
+- Everything wired with **Docker Compose** (including a single-node KRaft Kafka broker)
 
 ```
 ┌────────────┐   OIDC (auth code + PKCE)   ┌──────────────┐
@@ -53,6 +57,7 @@ workspace, so give it a few minutes). Then:
 | http://localhost:8085 | Backend API (direct access, e.g. Postman/curl) |
 | http://localhost:8082 | downstream-jwt mock (direct) |
 | https://localhost:8443 | downstream-mtls mock (direct, requires client cert) |
+| localhost:9092 | Kafka broker exposed to the host (the backend uses `kafka:29092`) |
 
 ### Demo users
 
@@ -83,6 +88,13 @@ then as `admin` to delete.
    relayed only when `context.propagation.authorization` allows the host.
 7. Both mocks re-validate the JWT against the same JWKS endpoint; the mTLS mock
    additionally requires the client certificate.
+8. After the downstream call, the service publishes one Kafka event
+   `{ "user_id": "<Principal::subject()>", "downstream_url": "<full URL>" }` to
+   `app.analytics.topic` (default `downstream-call-events`). The in-app Kafka consumer
+   subscribed to the same topic prints:
+   `analytic event received user_id=… downstream_url=…` in the backend log
+   (`docker compose logs -f backend`). A Kafka outage is logged and never fails the
+   downstream response.
 
 ### Security checks in this codebase
 
@@ -155,6 +167,9 @@ curl -k https://localhost:8443/api/messages \
 # 0. from the rust-boot workspace root
 cargo build -p sample-rust-boot
 
+# 0b. Kafka on localhost:9092 (application.yml's default broker)
+docker compose up -d kafka
+
 # 1. Keycloak
 docker run --rm -p 8081:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin \
   -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
@@ -183,6 +198,15 @@ cargo run -p sample-rust-boot
 
 ```bash
 cargo test -p sample-rust-boot
+```
+
+With Kafka running on `localhost:9092` (e.g. `docker compose up -d kafka`), the
+opt-in round-trip test drives both the publisher and the in-app consumer, including
+the two HTTP downstream endpoints:
+
+```bash
+RUST_BOOT_MESSAGING_IT=1 cargo test -p sample-rust-boot \
+  --test analytics_kafka -- --nocapture
 ```
 
 `tests/app.rs` drives the real router in-process through `rust-boot-test`
@@ -248,11 +272,56 @@ the resolved paths in `src/lib.rs` before the named-client registry is registere
 | `RUST_BOOT_CONTEXT__PROPAGATION__HEADERS` | `[]` | extra attribute keys to propagate (whitelist) |
 | `RUST_BOOT_CONTEXT__PROPAGATION__AUTHORIZATION__ENABLED` | `true` | master switch for relaying the bearer to downstreams |
 | `RUST_BOOT_CONTEXT__PROPAGATION__AUTHORIZATION__ALLOWED_HOSTS` | `downstream-jwt,downstream-mtls,localhost,127.0.0.1` | exact downstream hosts that may receive the token |
+| `RUST_BOOT_MESSAGING__KAFKA__BROKERS` | `[kafka:29092]` (compose) / `["localhost:9092"]` (application.yml) | Kafka bootstrap brokers (the env value is parsed as a YAML/figment list) |
+| `app.analytics.enabled` | `true` | enables publishing and the in-app consumer |
+| `app.analytics.topic` | `downstream-call-events` | topic for `{ user_id, downstream_url }` events |
 
 Note the intentional split: the browser reaches Keycloak at `http://localhost:8081`
 (that is the token issuer), while the backend container fetches JWKS over the
 Docker network (`http://keycloak:8080/...`). Signature and issuer are still both
 verified.
+
+## Native dependencies when building on another machine
+
+The sample builds no broker client by default. If you enable a messaging broker feature,
+Cargo cannot install the required system packages for you — the build/runtime host needs
+them. The repository's own environments install them in
+`.github/workflows/ci.yml` and `examples/sample-rust-boot/Dockerfile`.
+
+| What you enable | System requirement |
+|---|---|
+| `rust-boot-messaging` default, or `rust-boot-framework` feature `messaging` only | **None.** No broker native dependency. `testcontainers` is only a dev-dependency for this repository's integration tests (`integration-tests` feature), not part of a library consumer's normal build. |
+| Kafka / Confluent (`messaging-kafka`, `messaging-confluent-kafka`) | **Build host:** `libsasl2-dev` + `pkg-config` on Debian/Ubuntu (`cyrus-sasl-devel` on RHEL/Fedora), plus a C compiler, `make` and `perl` for `rdkafka-sys`/`openssl-src` (`ssl-vendored`). The `sasl` feature is always enabled, so this is needed even if you do not use SASL credentials. **Runtime:** `libsasl2-2` and `libsasl2-modules` on Debian/Ubuntu, because `sasl2-sys` links dynamically to `libsasl2`. |
+| `messaging-kafka-schema-registry` | No extra native dependency (`schema_registry_converter` uses rustls). |
+| RabbitMQ (`messaging-rabbitmq`) | **None.** Pure-Rust `lapin` with rustls. |
+| AMQP 1.0 / ActiveMQ (`messaging-amqp`, `messaging-activemq`) | **None.** Pure-Rust `fe2o3-amqp` with rustls. |
+| Pulsar (`messaging-pulsar`) | **Build host:** `cmake` and a C++ build toolchain, because the `pulsar` adapter enables `protobuf-src` (it builds `protoc` itself). **Runtime:** none. |
+| IBM MQ (`messaging-ibm-mq`) | **Build host:** none (`mqi` uses `dlopen2`). **Runtime:** the IBM MQ client library must be installed and discoverable via `MQ_HOME` / `LD_LIBRARY_PATH` (Linux) or `DYLD_LIBRARY_PATH` (macOS). |
+
+The workspace MSRV is **Rust 1.99** (`[workspace.package] rust-version` in the root
+`Cargo.toml`), independent of the native packages above.
+
+### Example install commands
+
+```sh
+# Debian/Ubuntu build host (Kafka + Pulsar)
+sudo apt-get update && sudo apt-get install -y \
+  cmake g++ libssl-dev libsasl2-dev pkg-config
+
+# Debian/Ubuntu runtime image for a Kafka app
+sudo apt-get install -y libsasl2-2 libsasl2-modules
+
+# RHEL/Fedora build host (Kafka)
+sudo dnf install cyrus-sasl-devel pkgconf-pkg-config
+```
+
+For IBM MQ, install the IBM MQ client toolkit and set `MQ_HOME` plus
+`LD_LIBRARY_PATH=$MQ_HOME/lib64` on Linux (or `DYLD_LIBRARY_PATH` on macOS) before
+starting the application.
+
+Possible future reductions of this setup (not implemented yet): splitting Kafka into
+`kafka` and `kafka-sasl`, enabling `sasl2-sys`'s `vendored` feature to avoid the system
+Cyrus SASL library, or making Pulsar's `protobuf-src` opt-in instead of requiring `cmake`.
 
 ## Project structure
 
@@ -272,6 +341,7 @@ verified.
 │   ├── main.rs                 # process boundary: observability, seed, serve
 │   ├── config.rs               # #[config] AppConfig
 │   ├── auth.rs                 # Keycloak roles → Principal over JwtAuthenticator
+│   ├── analytics.rs            # Kafka publisher + in-app "analytic event received" consumer
 │   ├── controllers.rs          # #[controller] + #[pre_authorize] routes
 │   ├── service.rs              # service-layer authorization + business logic
 │   ├── dto.rs                  # validated request/response types
@@ -279,6 +349,8 @@ verified.
 │   ├── health.rs               # actuator health indicators
 │   └── bootstrap.rs            # startup-migration lifecycle hook
 ├── tests/app.rs                # in-process router regression tests
+├── tests/analytics.rs         # Kafka/analytics config contract tests
+├── tests/analytics_kafka.rs    # opt-in real-Kafka publisher/consumer test
 ├── downstream/
 │   ├── jwt-service/            # plain HTTP mock, JWKS-validated bearer token
 │   └── mtls-service/           # HTTPS mock requiring a client certificate + JWT

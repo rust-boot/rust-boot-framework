@@ -24,6 +24,7 @@ src/
 ├── controllers.rs   #[controller] routes, route-level authorization
 ├── dto.rs           validated request/response types
 ├── auth.rs          Keycloak claims → Principal over the framework verifier
+├── analytics.rs     Kafka publisher + in-app "analytic event received" consumer
 ├── downstream.rs    outbound HTTP clients + context/bearer propagation
 ├── bootstrap.rs     lifecycle hook that runs the migration at startup
 └── health.rs        actuator health indicators

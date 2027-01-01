@@ -75,6 +75,17 @@ pub fn consume_context(
     DefaultPropagator::with_policy(policy.clone()).extract(&NoCredential(headers))
 }
 
+/// Remove the credential header from a header map.
+///
+/// Used at both transport edges (ADR-0031 §6): outbound adapters call it before
+/// publishing so a manually inserted `authorization` header cannot bypass
+/// [`publish_headers`], and inbound adapters call it before exposing headers to a
+/// handler so a forged credential is not readable through
+/// [`MessageEnvelope::headers`](crate::MessageEnvelope::headers).
+pub(crate) fn strip_credential_header(headers: &mut crate::MessageHeaders) {
+    headers.remove(AUTHORIZATION_HEADER);
+}
+
 /// Read-only carrier view that hides the credential header (plan D5).
 ///
 /// `set` is uncallable through the extraction path — `extract` takes

@@ -1,6 +1,6 @@
 # rust-boot — Progress & Plan
 
-> **Last updated:** 2026-12-25
+> **Last updated:** 2027-01-01
 > **Repo:** `/Users/saurabhsuman/Documents/Idea/code/rust-boot`
 > **State:** Increments 1–12 green and committed. 6a: data boundary +
 > `TxState` guard + SeaORM/sqlx; 7: `BootHttpClient`; 8: observability
@@ -76,6 +76,16 @@
 > `AppContext::start`/`stop`. Base providers are env/files; AWS/GCP/Azure/Vault
 > and AEAD memory encryption are opt-in Cargo features. Workspace MSRV is now
 > **1.99** (the `secret-vault 3.4.0` floor).
+> **Messaging broker adapters (2026-12-25, ADR-0031, implemented behind features):**
+> `docs/decisions/0031-messaging-broker-adapters.md`,
+> `docs/hld/06-messaging.md` and
+> `docs/lld/12-rust-boot-messaging.md` specify wrapper-only adapters over
+> `rdkafka`, `lapin`, `fe2o3-amqp`, `pulsar` and `mqi` behind Cargo features:
+> `MessageTransport` SPI with capabilities, automatic/manual acknowledgement,
+> shared retry/DLQ, explicit `transport_from_config`, no `-core`/per-provider
+> crates and no auto-registration in v1. Shared contract and adapters are
+> implemented in `rust-boot-messaging` (`--all-features` compiles; 72 unit tests
+> pass). Full implementation plan: `rust-boot-messaging-implementation-plan.md`.
 
 This document is the working plan. It records what exists, what is half-finished, and the
 ordered path forward. Design sources of truth remain `docs/hld/`, `docs/lld/`, and
@@ -114,12 +124,12 @@ metadata, rustdoc, and MSRV) + commit.
 - Cargo workspace with **20 members** (16 crates + 4 examples: `hello-world`,
   `web-demo`, `sample-rust-boot`, `session-demo`), centralized
   `[workspace.dependencies]` in the root `Cargo.toml`.
-- Docs complete: 4 analysis docs, 5 HLD docs (`01`–`04` plus `05-secret-management`),
-  **30 ADRs** (indexed, with a divergence log, in `docs/decisions/README.md`),
-  11 LLD docs + index (all reconciled against shipped code), per-increment plans in
-  `docs/plans/`.
+- Docs complete: 4 analysis docs, 6 HLD docs (`01`–`04` plus `05-secret-management`
+  and `06-messaging`), **31 ADRs** (all accepted, indexed with a divergence log in
+  `docs/decisions/README.md`), 12 LLD docs + index (all reconciled; `12` specifies the
+  feature-gated messaging adapters), per-increment plans in `docs/plans/`.
 - **Build/release infrastructure** (increment 13, extended): `ci.sh` — the single
-  definition of green (12 gates: fmt, clippy `-D warnings`, tests, 33-combination
+  definition of green (12 gates: fmt, clippy `-D warnings`, tests, 40-combination
   feature matrix with every crate checked standalone, the data-starter exclusion
   negative check, `cargo package` metadata lint, license presence, rustdoc
   `-D warnings`, MSRV, optional live smoke) — plus `.github/workflows/ci.yml`
@@ -132,7 +142,8 @@ metadata, rustdoc, and MSRV) + commit.
 - Real code lives in `rust-boot-core`, `rust-boot-macros`, `rust-boot-web`,
   `rust-boot-autoconfigure`, `rust-boot-data` + `data-seaorm`/`data-sqlx`,
   `rust-boot-http-client`, `rust-boot-observability`, `rust-boot-security`,
-  `rust-boot-actuator`, `rust-boot-messaging` (contract + dummy transport),
+  `rust-boot-actuator`, `rust-boot-messaging` (contract + dummy transport;
+  broker-adapter design in ADR-0031, not yet implemented),
   `rust-boot-cache` (cache abstraction + providers), `rust-boot-secrets`
   (`SecretManager` over `secret-vault`), `rust-boot-test` (slice/mock harness), the
   `rust-boot-framework` umbrella, and
@@ -984,31 +995,130 @@ backend, keeping secrets out of ordinary configuration (ADR-0030, HLD-05, LLD-11
       values, KMS envelope encryption, Azure `azure_identity` convenience wiring,
       actuator secret metadata/health indicator.
 
+### Messaging broker adapters (issue #29, ADR-0031) — implemented (2026-12-25)
+
+The design and Phase 0–4 implementation are in place behind Cargo features. The
+authoritative plan is `rust-boot-messaging-implementation-plan.md`; real-broker
+integration tests remain env-gated.
+
+- [x] **ADR-0031** — `docs/decisions/0031-messaging-broker-adapters.md`: wrapper-only
+      adapters, one boundary crate (no `rust-boot-messaging-core`, no per-provider
+      crates), crate selections, feature taxonomy, capability/ack/retry/DLQ/security
+      rules, explicit provider selection, no auto-registration in v1.
+- [x] **HLD-06** — `docs/hld/06-messaging.md`: architecture, programming model,
+      capabilities, security/propagation, configuration, delivery semantics, provider
+      matrix, testing strategy, goals/non-goals.
+- [x] **LLD-12** — `docs/lld/12-rust-boot-messaging.md`: concrete types
+      (`MessageTransport`, `MessagingCapabilities`, `ConsumeOptions`, `Subscription`,
+      `MessageTransportExt`, `AcknowledgementMode`, `DeliveryMetadata`,
+      `Acknowledger`, `ReceivedMessage`, `DeliveryHandler`, `RetryPolicy`,
+      `DeadLetterPolicy`, `MessagingProvider`, `transport_from_config`), config
+      structs, per-broker mapping, security, tests and build prerequisites.
+- [x] **Cross-doc sync:** ADR index (`docs/decisions/README.md`), LLD index
+      (`docs/lld/README.md`), HLD-04 §7, LLD-08 §4, HLD-01 crate table/graph, LLD-02
+      feature sketch, LLD-06 mapping row; security backlog provisional ADR numbers
+      shifted to 0032–0035 because messaging took 0031.
+- [x] **Manual review** of the design docs (owner approved 2026-12-25).
+- [x] **Phase 0 shared contract:** `transport.rs` (`MessageTransport`,
+      `MessagingCapabilities`, `ConsumeOptions`, `Subscription`, `MessageTransportExt`),
+      `delivery.rs` (`AcknowledgementMode`, `DeliveryMetadata`, `Acknowledger`,
+      `ReceivedMessage`, `DeliveryHandler`), `retry.rs` (`RetryPolicy`,
+      `DeadLetterPolicy`, DLQ header constants), `provider.rs`
+      (`MessagingProvider`, `transport_from_config`), `config.rs` (all broker and
+      consumer config structs), `dispatch.rs` (context restore, retry loop, DLQ
+      publish); `envelope.rs` additions (`key`, `from_parts`, `MessageError`
+      `Transport`/`Ack`/`Config`, `#[non_exhaustive]`).
+- [x] **Kafka + Confluent:** `broker/kafka.rs` over `rdkafka` 0.40 with producer,
+      consumer loops, manual ack, retry/DLQ, partition extension, config mapping.
+- [x] **RabbitMQ:** `broker/rabbitmq.rs` over `lapin` 4.13 (AMQP 0-9-1, confirms,
+      manual ack/nack, topology declaration, header/properties mapping).
+- [x] **AMQP 1.0 + ActiveMQ:** `broker/amqp.rs` over `fe2o3-amqp` 0.18; `activemq`
+      feature alias.
+- [x] **Pulsar:** `broker/pulsar.rs` over `pulsar` 6.9.1 (subscriptions, ack/nack,
+      partition key, auth token).
+- [x] **IBM MQ:** `broker/ibm_mq.rs` over `mqi` 0.4.1 with `dlopen2` runtime loading,
+      blocking worker threads, syncpoint commit/backout, property mapping; queue
+      destinations supported, topic destinations deferred with a named config error.
+- [x] **Optional schema registry:** `schema_registry.rs` (`build_settings`) behind
+      `kafka-schema-registry`; `schema_registry_converter` pinned to `=6.0.0` with
+      `futures`, `avro`, `json`, `rustls_tls` (6.1.0 would require `regex ^1.13.2`,
+      conflicting with `valkey-glide`/`glide-core` pin `regex =1.13.1`).
+- [x] **Umbrella features:** `rust-boot-framework/Cargo.toml` adds `messaging-kafka`,
+      `messaging-confluent-kafka`, `messaging-kafka-schema-registry`, `messaging-amqp`,
+      `messaging-activemq`, `messaging-rabbitmq`, `messaging-pulsar`,
+      `messaging-ibm-mq`.
+- [x] **CI/docs:** `ci.sh` adds per-feature messaging checks, `--all-features` tests
+      and an MSRV `--all-features` check; `.github/workflows/ci.yml` installs
+      `cmake libssl-dev pkg-config`; framework docs.rs metadata excludes native
+      messaging broker features.
+- [x] **Verification:** `--all-features` compiles; 72 messaging unit tests pass;
+      default build keeps 50 tests; clippy `-D warnings` clean on default and
+      `--all-features`; see below for workspace verification.
+- [x] **Kafka real-broker integration test:** `tests/common/mod.rs` +
+      `tests/it_kafka.rs` (env-gated by `RUST_BOOT_MESSAGING_IT=1`, feature
+      `integration-tests` + `kafka`, `testcontainers` dev-dependency,
+      `apache/kafka:3.9.0` KRaft container on host port 19092 by default). Verified
+      end-to-end against Docker: automatic round trip + `emit_json` context,
+      headers/content-type/key, authorization stripping, manual ack, manual
+      nack/redelivery, retry policy, producer-side DLQ, `Subscription::close()`.
+- [x] **RabbitMQ real-broker integration test:** `tests/it_rabbitmq.rs` with
+      `rabbitmq:4`, default exchange, declared queue/topology, running the shared
+      `run_conformance` suite. Verified against Docker.
+- [x] **AMQP 1.0 / ActiveMQ real-broker integration test:** `tests/it_amqp.rs` with
+      `apache/activemq-artemis:2.44.0` (AMQP port 5672), running the shared suite.
+      Verified against Docker.
+- [x] **Pulsar real-broker integration test:** `tests/it_pulsar.rs` with
+      `apachepulsar/pulsar:4.0.5` standalone, waiting for
+      `Created namespace public/default`; verified against Docker.
+- [x] **Pulsar stack-overflow fix found by the IT:** removed the `telemetry` feature
+      from the `pulsar` dependency; its tracing wrappers overflowed the default 2 MiB
+      Tokio worker stack in debug builds.
+- [x] **Sample app Kafka integration (`examples/sample-rust-boot`):**
+      `app.analytics.{enabled,topic}` + `messaging.*` config; `AnalyticsPublisher`
+      publishes `{ user_id, downstream_url }` on every Downstream A/B click; the
+      in-app consumer logs `analytic event received` with the same details; Kafka
+      service added to `docker-compose.yml` (dual listeners `kafka:29092` and
+      `localhost:9092`); backend compose env
+      `RUST_BOOT_MESSAGING__KAFKA__BROKERS=[kafka:29092]`; verified end-to-end with
+      `RUST_BOOT_MESSAGING_IT=1 cargo test -p sample-rust-boot --test analytics_kafka`
+      against the compose Kafka container, including the two downstream endpoints.
+- [x] **Audit fix:** upgraded the dev-only `testcontainers` dependency from
+      `0.23.3` to `0.29.2`; `0.23` pulled `tokio-tar 0.3.1`
+      (RUSTSEC-2025-0111, no fixed upgrade), while `0.29.2` uses `tar 0.4.47`.
+      `cargo audit` no longer reports RUSTSEC-2025-0111 and only shows the
+      pre-existing allowed warnings for `chrono` and `unsafe-libyaml`.
+- [x] **Kafka adapter cleanup found by the sample:** separate producer and consumer
+      `ClientConfig`s so producer instances no longer receive consumer-only properties
+      (`group.id`, `enable.auto.commit`, `auto.offset.reset`).
+- [ ] **Deferred:** real-broker integration test for IBM MQ, IBM MQ topic destinations,
+      broker auto-configuration.
+
 ### Security enhancement roadmap (issue #7, Phase 2+)
 
 Source of truth: `docs/plans/security-enhancement-issue-7.md` (phased ledger +
 logical ADR map). Phase 1 is complete; the remaining requirements, in dependency
 order. ADR numbers are provisional until written.
 
-- [ ] **OIDC RP login flow** (ADR 0031 provisional; 0028/0029 are cache, 0030 is secrets): discovery, code + PKCE, state/nonce,
+- [ ] **OIDC RP login flow** (ADR 0032 provisional; 0028/0029 are cache, 0030 is secrets, 0031 is messaging): discovery, code + PKCE, state/nonce,
       logout, and the session/OIDC auto-configuration module. `LLD-09` stays the
       home until it lands; split `LLD-10` afterwards.
 - [ ] **Session store persistence** (amend ADR-0022, or a new ADR if shipped
       in-tree): SQLx/SeaORM store, table schema/migration hook, atomic `touch`,
       expired-row sweep. The trait stays in `rust-boot-security`.
-- [ ] **Multi-scheme authentication** (ADR 0032 provisional): ordered
+- [ ] **Multi-scheme authentication** (ADR 0033 provisional): ordered
       `CompositeAuthenticator` chain + `ApiKeyAuthenticator` (constant-time
       hashed keys, `SecretString` config).
 - [ ] **Multi-issuer JWT** (amend ADR-0020): `iss → key source` map replacing
       "exactly one key source".
-- [ ] **Remote token strategies** (ADR 0033 provisional): OAuth2 introspection (RFC 7662)
+- [ ] **Remote token strategies** (ADR 0034 provisional): OAuth2 introspection (RFC 7662)
       and DPoP (RFC 9449), sharing `BootHttpClient` + secrets + TTL cache.
-- [ ] **Resource-level authorization** (ADR 0034 provisional): typed `ResourceAuthorizer`
+- [ ] **Resource-level authorization** (ADR 0035 provisional): typed `ResourceAuthorizer`
       (BOLA) via `register_dyn`, no SpEL; closes LLD-06's open row.
 
-> **ADR renumbering 2026-12-25:** ADR-0028/0029 are the cache boundary/macros and
-> ADR-0030 is secret management, so the provisional numbers for the security backlog
-> above are now 0031–0034 (see `docs/plans/security-enhancement-issue-7.md`).
+> **ADR renumbering 2026-12-25 (again):** ADR-0028/0029 are the cache boundary/macros,
+> ADR-0030 is secret management and ADR-0031 is messaging broker adapters, so the
+> provisional numbers for the security backlog above are now 0032–0035 (see
+> `docs/plans/security-enhancement-issue-7.md`).
 
 ---
 
@@ -1083,10 +1193,11 @@ cargo test -p rust-boot-macros --test main_exit   # → the Drop-order lock
 #   curl localhost:3000/orders/nope     # 400 application/problem+json (ProblemLayer)
 ```
 
-Current expected state: `./ci.sh --live` is green end to end — 12 gates, 33 feature
+Current expected state: `./ci.sh --live` is green end to end — 12 gates, 40 feature
 combinations checked standalone, the data-starter exclusion negative check, packaging
 metadata, rustdoc, MSRV **1.99 verified**, and the live demo smoke. Workspace tests:
-**481** (2026-12-25, includes the session/CSRF, web-hardening, audit, request-deadline,
+**521** default-feature tests (2027-01-01; `rust-boot-messaging --all-features` adds the
+72-test broker suite — includes the session/CSRF, web-hardening, audit, request-deadline,
 named-client, cache, secret-management and sample secret-wiring suites). Libraries *and* test targets are
 clippy-clean under `-D warnings` (the old `new_without_default` noise in
 `rust-boot-macros` fakes was silenced with a stated reason, not tolerated).
@@ -1095,14 +1206,22 @@ clippy-clean under `-D warnings` (the old `new_without_default` noise in
 
 ## 8. Immediate next actions (short list)
 
-1. ~~increments 6a, 7, 8, 9, 10, 11, 12, 13~~ — all shipped (data guard +
+1. **Messaging broker adapters (issue #29) — implemented behind Cargo features
+   (2026-12-25):** ADR-0031, HLD-06, LLD-12 and cross-doc updates are written; the
+   shared contract and adapters are implemented in `rust-boot-messaging`
+   (`--all-features` compiles; 72 unit tests pass; Kafka, RabbitMQ, AMQP 1.0/ActiveMQ
+   and Pulsar real-broker integration tests verified with Docker under
+   `RUST_BOOT_MESSAGING_IT=1`). Remaining: IBM MQ integration test, IBM MQ topic
+   destinations, and docs.rs/CI verification. See
+   `rust-boot-messaging-implementation-plan.md`.
+2. ~~increments 6a, 7, 8, 9, 10, 11, 12, 13~~ — all shipped (data guard +
    starters; `BootHttpClient`; observability; security bearer primitives;
    actuator endpoints; autoconfigure machinery + `BootHttpClient` default module
    + data-feature mutual exclusion + config-driven propagator; messaging carrier
    binding + loopback dummy + the `rust-boot-test` slice/mock harness; and release
    polish — `ProblemLayer`, tested demo, `ci.sh` + Actions, licenses/metadata,
    verified MSRV, ADR index).
-2. Candidate next full increments:
+3. Candidate next full increments:
    - **Increment 18 — request deadlines & named HTTP clients** (ADR-0025/0026,
      shipped 2026-12-23; checklist in §5): inbound
      `server.request-timeout-ms` → 504 `problem+json`, the configurable reqwest
@@ -1126,12 +1245,12 @@ clippy-clean under `-D warnings` (the old `new_without_default` noise in
    inc 13 found that a green `cargo test --workspace` can still hide a member that
    does not build standalone (feature unification), which is why the matrix checks
    each crate in isolation.
-3. **Closed post-13 (2026-12-12):** `design-and-code-analysis.md` §4.3 / Priority-1
+4. **Closed post-13 (2026-12-12):** `design-and-code-analysis.md` §4.3 / Priority-1
    item 2 — `#[rust_boot_framework::main]` destructor bypass (now `ExitCode` + explicit runtime
    drop; also fixed in `web-demo`, where it was silently skipping the OTLP
    force-flush). §4.3's P0.2 sibling (raw `eprintln!` in core) was verified already
    resolved. New constraint recorded in §6 #10.
-4. **Config-model gaps to close in one dedicated pass** (measured on the real
+5. **Config-model gaps to close in one dedicated pass** (measured on the real
    binary, 2026-12-12; strictness landed same day, aliases next):
    - env/CLI cannot address a **kebab-case prefix** — `RUST_BOOT_HTTP_CLIENT__*` lands
      in a sibling `http_client` tree and is **silently ignored** (still open);
@@ -1157,12 +1276,12 @@ clippy-clean under `-D warnings` (the old `new_without_default` noise in
    rejected because third-party schemas (kebab-canonical crates) are not ours to
    redefine. Remaining open: camelCase (analysis §4.4), same-source twin-spelling
    collisions (`duplicate field` above), and env reach for kebab prefixes.
-5. **Still owed on that analysis doc:** it describes Increment 4 (40 tests; now
+6. **Still owed on that analysis doc:** it describes Increment 4 (40 tests; now
    260+), and only §4.3 plus P0.2/P1.2/P1.3/3.2/3.3 have been status-checked against
    current code. §4.1 (clippy counts), §4.4 (camelCase relaxed binding), §3.1
    (release/LTO + wasm exposure) and §5's roadmap advice are **unaudited** — a
    dedicated re-verification pass, not part of any feature increment.
-6. **DONE (2026-12-18) — config-driven log format** (ADR-0021, LLD-08 §6):
+7. **DONE (2026-12-18) — config-driven log format** (ADR-0021, LLD-08 §6):
    `observability.log-format` (`full|compact|pretty|json|pattern`) and
    `observability.log-pattern` (log4j subset: `%d`, `%-5p`, `%t`, `%m`, `%n`,
    `%s`, `%X{field}`) bound by `ObservabilityConfig`, implemented as a
@@ -1170,12 +1289,12 @@ clippy-clean under `-D warnings` (the old `new_without_default` noise in
    token = startup error. The example binaries now bind `observability.*` from
    `application.yml` before `init`. Tests: parser units, scoped-subscriber
    render, strict-config binding.
-7. **Security track (issue #7):** Phase 1 shipped (sessions/CSRF ADR-0022, web
-   hardening ADR-0023, audit ADR-0024). Next is Phase 2 OIDC (ADR 0031 provisional;
+8. **Security track (issue #7):** Phase 1 shipped (sessions/CSRF ADR-0022, web
+   hardening ADR-0023, audit ADR-0024). Next is Phase 2 OIDC (ADR 0032 provisional;
    0028/0029 are cache, 0030 is secrets); run the
    full `./ci.sh` before merging. Ledger + ADR map:
    `docs/plans/security-enhancement-issue-7.md`.
-8. **DONE (2026-12-23) — caching starter (issue #6)** (ADR-0028, ADR-0029,
+9. **DONE (2026-12-23) — caching starter (issue #6)** (ADR-0028, ADR-0029,
    LLD-10): `rust-boot-cache` boundary (`Cache`/`CacheManager`/`CacheExt`) with
    simple (default), Moka, Redis and Valkey providers selected by `cache.type`
    plus Cargo provider features; the cache autoconfigure module backs off on an
@@ -1184,7 +1303,7 @@ clippy-clean under `-D warnings` (the old `new_without_default` noise in
    expression, `ttl_secs`, `all_entries`); sample-rust-boot caches item reads
    and invalidates on writes. Declarative `#[caching]`, metrics and an actuator
    `/caches` endpoint remain follow-ups.
-9. **DONE (2026-12-25) — secret manager support (issue #4)** (ADR-0030, HLD-05,
+10. **DONE (2026-12-25) — secret manager support (issue #4)** (ADR-0030, HLD-05,
    LLD-11): `rust-boot-secrets` boundaries (`SecretManager`, `SecretRef`,
    `SecretVaultManager`, `InMemorySecretManager`), `secret-vault = 3.4.0`
    adapter with env/files base sources plus optional AWS/GCP/Azure/Vault and AEAD

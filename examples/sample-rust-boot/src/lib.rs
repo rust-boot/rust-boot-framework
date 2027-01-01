@@ -16,6 +16,7 @@
 //! The crate is split into a library + thin `main.rs` so the real router can
 //! be driven by `rust-boot-test` (same handlers, layers, and actuator mount).
 
+pub mod analytics;
 pub mod auth;
 pub mod bootstrap;
 pub mod config;
@@ -130,11 +131,16 @@ pub async fn builder_with_auth(
     let (secrets, tls_overrides) = secrets_and_tls_overrides(&config).await;
     let named_clients =
         build_named_clients(&config, &tls_overrides).expect("named HTTP clients build");
+    let analytics = Arc::new(analytics::AnalyticsPublisher::new(
+        config.clone(),
+        &app_config.analytics,
+    ));
 
     let mut builder = AppContext::builder()
         .config(config)
         .register(db)
         .register(authenticator)
+        .register(analytics)
         .register(Arc::new(rust_boot_actuator::AppInfo(serde_json::json!({
             "app": {
                 "name": "sample-rust-boot",

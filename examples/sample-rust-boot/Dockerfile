@@ -4,6 +4,12 @@
 FROM rust:1.100.1-bookworm AS build
 WORKDIR /workspace
 
+# rdkafka's `sasl` feature builds `sasl2-sys`, which needs libsasl2 headers and
+# pkg-config on Linux (the workspace build host has no system libsasl2).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libsasl2-dev pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY . .
 RUN cargo build --release -p sample-rust-boot
 
@@ -12,6 +18,7 @@ FROM debian:bookworm-slim
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
+       libsasl2-2 libsasl2-modules \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --create-home --home-dir /home/acme acme \
     && mkdir -p /data && chown -R acme:acme /data
