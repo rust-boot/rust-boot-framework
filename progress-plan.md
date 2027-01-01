@@ -1073,6 +1073,18 @@ integration tests remain env-gated.
 - [x] **Pulsar stack-overflow fix found by the IT:** removed the `telemetry` feature
       from the `pulsar` dependency; its tracing wrappers overflowed the default 2 MiB
       Tokio worker stack in debug builds.
+- [x] **Sample app Kafka integration (`examples/sample-rust-boot`):**
+      `app.analytics.{enabled,topic}` + `messaging.*` config; `AnalyticsPublisher`
+      publishes `{ user_id, downstream_url }` on every Downstream A/B click; the
+      in-app consumer logs `analytic event received` with the same details; Kafka
+      service added to `docker-compose.yml` (dual listeners `kafka:29092` and
+      `localhost:9092`); backend compose env
+      `RUST_BOOT_MESSAGING__KAFKA__BROKERS=[kafka:29092]`; verified end-to-end with
+      `RUST_BOOT_MESSAGING_IT=1 cargo test -p sample-rust-boot --test analytics_kafka`
+      against the compose Kafka container, including the two downstream endpoints.
+- [x] **Kafka adapter cleanup found by the sample:** separate producer and consumer
+      `ClientConfig`s so producer instances no longer receive consumer-only properties
+      (`group.id`, `enable.auto.commit`, `auto.offset.reset`).
 - [ ] **Deferred:** real-broker integration test for IBM MQ, IBM MQ topic destinations,
       broker auto-configuration.
 
@@ -1179,7 +1191,7 @@ cargo test -p rust-boot-macros --test main_exit   # → the Drop-order lock
 Current expected state: `./ci.sh --live` is green end to end — 12 gates, 40 feature
 combinations checked standalone, the data-starter exclusion negative check, packaging
 metadata, rustdoc, MSRV **1.99 verified**, and the live demo smoke. Workspace tests:
-**509** default-feature tests (2026-12-25; `rust-boot-messaging --all-features` adds the
+**521** default-feature tests (2027-01-01; `rust-boot-messaging --all-features` adds the
 72-test broker suite — includes the session/CSRF, web-hardening, audit, request-deadline,
 named-client, cache, secret-management and sample secret-wiring suites). Libraries *and* test targets are
 clippy-clean under `-D warnings` (the old `new_without_default` noise in

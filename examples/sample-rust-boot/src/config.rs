@@ -25,6 +25,26 @@ pub struct AppConfig {
     pub server: ServerConfig,
     pub database: DatabaseConfig,
     pub security: SecurityConfig,
+    pub analytics: AnalyticsConfig,
+}
+
+/// `app.analytics.*` — sample Kafka analytics event settings.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsConfig {
+    /// Master switch for publishing/consuming downstream analytics events.
+    pub enabled: bool,
+    /// Kafka topic carrying `{ user_id, downstream_url }` events.
+    pub topic: String,
+}
+
+impl Default for AnalyticsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            topic: "downstream-call-events".into(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]

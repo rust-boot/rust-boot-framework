@@ -47,14 +47,15 @@ impl KafkaTransport {
         kafka.validate().map_err(config_error)?;
         let consumer: ConsumerConfig = config.extract_prefix("messaging.consumer")?;
 
-        let client_config = build_client_config(&kafka);
-        let producer: FutureProducer = client_config
+        let producer_config = build_base_client_config(&kafka);
+        let consumer_config = build_consumer_config(&kafka);
+        let producer: FutureProducer = producer_config
             .create()
             .map_err(|err| MessageError::transport(BROKER, err.to_string()))?;
 
         Ok(Self {
             producer: Arc::new(producer),
-            client_config: Arc::new(client_config),
+            client_config: Arc::new(consumer_config),
             config: Arc::new(kafka),
             consumer_defaults: Arc::new(consumer),
             policy: Arc::new(PropagationPolicy::default()),
@@ -356,14 +357,11 @@ impl MessageTransport for KafkaTransport {
     }
 }
 
-fn build_client_config(config: &KafkaConfig) -> ClientConfig {
+fn build_base_client_config(config: &KafkaConfig) -> ClientConfig {
     let mut client = ClientConfig::new();
     client
         .set("bootstrap.servers", config.brokers.join(","))
-        .set("group.id", config.group_id.as_str())
-        .set("client.id", config.client_id.as_str())
-        .set("enable.auto.commit", "false")
-        .set("auto.offset.reset", config.auto_offset_reset.as_str());
+        .set("client.id", config.client_id.as_str());
     if let Some(value) = &config.security_protocol {
         client.set("security.protocol", value.as_str());
     }
@@ -382,6 +380,15 @@ fn build_client_config(config: &KafkaConfig) -> ClientConfig {
     for (key, value) in &config.extra {
         client.set(key.as_str(), value.as_str());
     }
+    client
+}
+
+fn build_consumer_config(config: &KafkaConfig) -> ClientConfig {
+    let mut client = build_base_client_config(config);
+    client
+        .set("group.id", config.group_id.as_str())
+        .set("enable.auto.commit", "false")
+        .set("auto.offset.reset", config.auto_offset_reset.as_str());
     client
 }
 
@@ -466,12 +473,23 @@ mod tests {
             ..KafkaConfig::default()
         };
         cfg.extra.insert("fetch.wait.max.ms".into(), "500".into());
-        let client = build_client_config(&cfg);
-        let built = format!("{client:?}");
-        assert!(built.contains("a:9092,b:9092"), "{built}");
-        assert!(built.contains("sasl_ssl"), "{built}");
-        assert!(built.contains("fetch.wait.max.ms"), "{built}");
-        assert!(!built.contains("pw"), "password must not appear in Debug");
+        let producer = format!("{:?}", build_base_client_config(&cfg));
+        assert!(producer.contains("a:9092,b:9092"), "{producer}");
+        assert!(producer.contains("sasl_ssl"), "{producer}");
+        assert!(producer.contains("fetch.wait.max.ms"), "{producer}");
+        assert!(
+            !producer.contains("pw"),
+            "password must not appear in Debug"
+        );
+        assert!(
+            !producer.contains("group.id"),
+            "producer config must not carry consumer-only properties"
+        );
+
+        let consumer = format!("{:?}", build_consumer_config(&cfg));
+        assert!(consumer.contains("group.id"), "{consumer}");
+        assert!(consumer.contains("enable.auto.commit"), "{consumer}");
+        assert!(consumer.contains("auto.offset.reset"), "{consumer}");
     }
 
     #[test]

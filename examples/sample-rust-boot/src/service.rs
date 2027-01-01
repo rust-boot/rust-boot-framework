@@ -16,6 +16,7 @@ use rust_boot_web::AppError;
 use sea_orm::ActiveValue::{NotSet, Set, Unchanged};
 use sea_orm::{DatabaseConnection, DbErr, EntityTrait};
 
+use crate::analytics::AnalyticsPublisher;
 use crate::dto::ItemRequest;
 use crate::model::items;
 
@@ -121,23 +122,61 @@ impl ItemService {
 
 pub struct DownstreamService {
     clients: Arc<rust_boot_http_client::HttpClients>,
+    analytics: Arc<AnalyticsPublisher>,
 }
 
 #[component]
 impl DownstreamService {
     #[allow(clippy::new_without_default)]
-    pub fn new(clients: Arc<rust_boot_http_client::HttpClients>) -> Self {
-        Self { clients }
+    pub fn new(
+        clients: Arc<rust_boot_http_client::HttpClients>,
+        analytics: Arc<AnalyticsPublisher>,
+    ) -> Self {
+        Self { clients, analytics }
     }
 
     #[pre_authorize("hasAnyRole('acme-user', 'acme-admin')")]
     pub async fn call_jwt(&self) -> Result<serde_json::Value, AppError> {
-        call_messages(self.client("downstream-jwt")?, "downstream-jwt").await
+        let client = self.client("downstream-jwt")?;
+        let url = client.url("/api/messages");
+        let response = call_messages(client, "downstream-jwt").await;
+        self.publish_downstream_event("downstream-jwt", &url).await;
+        response
     }
 
     #[pre_authorize("hasAnyRole('acme-user', 'acme-admin')")]
     pub async fn call_mtls(&self) -> Result<serde_json::Value, AppError> {
-        call_messages(self.client("downstream-mtls")?, "downstream-mtls").await
+        let client = self.client("downstream-mtls")?;
+        let url = client.url("/api/messages");
+        let response = call_messages(client, "downstream-mtls").await;
+        self.publish_downstream_event("downstream-mtls", &url).await;
+        response
+    }
+
+    /// Publish one `{ user_id, downstream_url }` event per Downstream A/B click.
+    ///
+    /// Best-effort: a Kafka outage is logged and never turns a successful
+    /// downstream response into an error.
+    async fn publish_downstream_event(&self, label: &str, url: &str) {
+        let user_id = rust_boot_security::current_principal()
+            .map(|principal| principal.subject().to_owned())
+            .unwrap_or_else(|| "anonymous".to_owned());
+        match self.analytics.publish(&user_id, url).await {
+            Ok(()) => tracing::info!(
+                downstream = label,
+                user_id = %user_id,
+                downstream_url = url,
+                topic = self.analytics.topic(),
+                "downstream analytics event published"
+            ),
+            Err(error) => tracing::error!(
+                downstream = label,
+                user_id = %user_id,
+                downstream_url = url,
+                error = %error,
+                "failed to publish downstream analytics event"
+            ),
+        }
     }
 
     /// A configured downstream client; the registry is populated from

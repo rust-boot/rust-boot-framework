@@ -11,6 +11,11 @@ app:
     # File-backed SQLite, the H2-file analogue. Docker overrides this to
     # sqlite:///data/acme.db?mode=rwc on the named volume.
     url: "sqlite://acme.db?mode=rwc"
+  analytics:
+    # Each Downstream A/B click publishes one event (user id + downstream URL)
+    # to this Kafka topic; the in-app consumer logs "analytic event received".
+    enabled: true
+    topic: "downstream-call-events"
   security:
     # The `iss` Keycloak puts in the token (browser-facing URL).
     issuer: "http://localhost:8081/realms/acme"
@@ -133,6 +138,24 @@ cache:
   default-ttl-secs: 60
   simple:
     max-entries: 1000
+
+messaging:
+  # Kafka broker for downstream analytics events (ADR-0031). Local runs use
+  # localhost:9092; Docker Compose overrides brokers to kafka:29092.
+  provider: kafka
+  consumer:
+    acknowledgement-mode: automatic
+    concurrency: 1
+    retry:
+      max-attempts: 1
+      initial-backoff-ms: 100
+      multiplier: 2.0
+      max-backoff-ms: 30000
+  kafka:
+    brokers: ["localhost:9092"]
+    group-id: "sample-rust-boot-analytics"
+    client-id: "sample-rust-boot"
+    auto-offset-reset: earliest
 
 observability:
   service_name: sample-rust-boot

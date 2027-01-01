@@ -17,10 +17,12 @@ rust-boot-framework = { workspace = true, features = [
     "http-client",
     "cache",
     "secrets",
+    "messaging",
 ] }
 rust-boot-core = { workspace = true }
 rust-boot-cache = { workspace = true }
 rust-boot-secrets = { workspace = true }
+rust-boot-messaging = { workspace = true, features = ["kafka"] }
 rust-boot-web = { workspace = true }
 rust-boot-security = { workspace = true }
 rust-boot-http-client = { workspace = true }

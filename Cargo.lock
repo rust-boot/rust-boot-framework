@@ -6836,6 +6836,7 @@ dependencies = [
  "rust-boot-data-seaorm",
  "rust-boot-framework",
  "rust-boot-http-client",
+ "rust-boot-messaging",
  "rust-boot-observability",
  "rust-boot-secrets",
  "rust-boot-security",
