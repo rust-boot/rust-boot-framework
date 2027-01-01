@@ -140,7 +140,7 @@ validator = { version = "0.20", features = ["derive"] }
 
 # ---- test (HLD-03 §6) ----
 mockall = "0.13"
-testcontainers = "0.23"
+testcontainers = "0.29"
 
 # ---- intra-workspace path deps ----
 # `version` is required for `cargo publish`: a path-only dependency cannot be

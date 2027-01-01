@@ -1082,6 +1082,11 @@ integration tests remain env-gated.
       `RUST_BOOT_MESSAGING__KAFKA__BROKERS=[kafka:29092]`; verified end-to-end with
       `RUST_BOOT_MESSAGING_IT=1 cargo test -p sample-rust-boot --test analytics_kafka`
       against the compose Kafka container, including the two downstream endpoints.
+- [x] **Audit fix:** upgraded the dev-only `testcontainers` dependency from
+      `0.23.3` to `0.29.2`; `0.23` pulled `tokio-tar 0.3.1`
+      (RUSTSEC-2025-0111, no fixed upgrade), while `0.29.2` uses `tar 0.4.47`.
+      `cargo audit` no longer reports RUSTSEC-2025-0111 and only shows the
+      pre-existing allowed warnings for `chrono` and `unsafe-libyaml`.
 - [x] **Kafka adapter cleanup found by the sample:** separate producer and consumer
       `ClientConfig`s so producer instances no longer receive consumer-only properties
       (`group.id`, `enable.auto.commit`, `auto.offset.reset`).

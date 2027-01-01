@@ -622,7 +622,7 @@ with `KafkaTransport::from_config(&config).await?` or with the explicit
    - Run it against `LoopbackBus` (always, in unit tests) and against each
      Docker-backed adapter when integration tests are enabled.
 3. **Integration tests (env-gated, Kafka implemented):**
-   - `tests/common/mod.rs` + `tests/it_kafka.rs`; `testcontainers = "0.23"` as a
+   - `tests/common/mod.rs` + `tests/it_kafka.rs`; `testcontainers = "0.29"` as a
      dev-dependency, `integration-tests` Cargo feature, `apache/kafka:3.9.0` KRaft
      container on host port 19092 (override via `RUST_BOOT_MESSAGING_IT_KAFKA_PORT`).
    - Run:

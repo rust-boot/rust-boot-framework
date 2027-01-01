@@ -729,7 +729,7 @@ Contract:
      restoration, manual `ack()`, manual `nack(true)` redelivery then `ack()`,
      `RetryPolicy` (fail once, succeed on second attempt), `DeadLetterPolicy` with the
      three DLQ reason headers, and `Subscription::close()` stopping consumption.
-   - Every provider test uses this suite; `testcontainers = "0.23"` is a dev-dependency
+   - Every provider test uses this suite; `testcontainers = "0.29"` is a dev-dependency
      (no effect on the default library build).
 3. **Integration tests (env-gated; Kafka, RabbitMQ, AMQP/ActiveMQ and Pulsar implemented):**
    - `tests/it_kafka.rs` — `apache/kafka:3.9.0` on host port `19092` (override
