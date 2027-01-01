@@ -427,6 +427,11 @@ Use default features only or an explicit pure-Rust subset.
   destinations require IBM MQ managed subscriptions and fail fast with a config error
   until implemented.
 - Real-broker integration tests are env-gated (`RUST_BOOT_MESSAGING_IT=1`) and are not
-  yet part of the default test run. Kafka is implemented in `tests/it_kafka.rs`
-  (`testcontainers` dev-dependency + `--features integration-tests,kafka`); the other
-  providers are pending.
+  yet part of the default test run. `testcontainers` is a dev-dependency; the
+  `integration-tests` feature plus provider features enable `tests/common` and
+  `tests/it_{kafka,rabbitmq,amqp,pulsar}.rs`. Kafka, RabbitMQ, AMQP 1.0/ActiveMQ and
+  Pulsar pass against their containers; IBM MQ integration is pending.
+- The Pulsar crate's `telemetry` feature is intentionally not enabled: in
+  `pulsar 6.9.1` its tracing wrappers overflowed the default 2 MiB Tokio worker stack
+  in debug builds; the adapter uses `tokio-rustls-runtime-ring`, `compression` and
+  `protobuf-src` only.

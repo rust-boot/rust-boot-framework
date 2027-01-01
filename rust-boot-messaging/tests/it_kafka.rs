@@ -485,5 +485,5 @@ async fn kafka_broker_conformance() {
     retry_policy(port).await;
     dead_letter(port).await;
 
-    container.stop().await.expect("stop Kafka container");
+    container.rm().await.expect("remove Kafka container");
 }

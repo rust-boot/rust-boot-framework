@@ -82,7 +82,7 @@ tracing = { workspace = true }
 rdkafka = { version = "0.40", optional = true, default-features = false, features = ["tokio", "ssl-vendored", "sasl", "zstd", "libz"] }
 lapin = { version = "4.13", optional = true, default-features = false, features = ["tokio", "rustls", "rustls--ring"] }
 fe2o3-amqp = { version = "0.18", optional = true, default-features = false, features = ["rustls", "scram", "tracing"] }
-pulsar = { version = "6.9", optional = true, default-features = false, features = ["tokio-rustls-runtime-ring", "compression", "telemetry", "protobuf-src"] }
+pulsar = { version = "6.9", optional = true, default-features = false, features = ["tokio-rustls-runtime-ring", "compression", "protobuf-src"] }
 mqi = { version = "0.4", optional = true, default-features = false, features = ["dlopen2", "mqai", "mqc_9_3_0_0"] }
 dlopen2 = { version = "0.9", optional = true }
 schema_registry_converter = { version = "=6.0.0", optional = true, default-features = false, features = ["futures", "avro", "json", "rustls_tls"] }
@@ -644,8 +644,10 @@ derived from the common `messaging.consumer` section.
 - Consume with `with_subscription(...)` and
   `with_subscription_type(SubType::Exclusive|Shared|Failover|KeyShared)`; `ack()` on
   success, `nack()` on error.
-- `default-features = false`; select a Tokio rustls runtime + `compression`/`telemetry`;
-  document the `protoc` build prerequisite (or `protobuf-src`).
+- `default-features = false`; select the Tokio rustls runtime + `compression`;
+  `protobuf-src` builds `protoc`. The `telemetry` feature is deliberately **not**
+  enabled: in `pulsar 6.9.1` its tracing wrappers caused a stack overflow on default
+  2 MiB Tokio worker stacks in debug builds; disabling it made the same test pass.
 - Config prefix: `messaging.pulsar`.
 
 ### 8.5 IBM MQ
@@ -722,37 +724,41 @@ Contract:
      returns `MessageError::Config` naming the Cargo feature.
    - Existing `LoopbackBus` tests unchanged.
 2. **Shared conformance suite:**
-   - `async fn assert_transport_conformance(transport: Arc<dyn MessageTransport>)`
-     asserting round trip, headers/content-type, `Ok` ack without redelivery, retry/DLQ
-     on `Err`, manual ack/nack/reject, `Subscription::close()` stops consumption, and
-     capabilities consistent with observed behaviour.
-   - Runs against `LoopbackBus` always; against each Docker-backed adapter when
-     `RUST_BOOT_MESSAGING_IT=1`.
-3. **Integration tests (env-gated, currently Kafka implemented):**
-   - `tests/common/mod.rs` provides env gating, isolated YAML config, unique topics, TCP
-     readiness polling, `RecordingHandler`, and a wait helper.
-   - `tests/it_kafka.rs` uses `testcontainers = "0.23"` (dev-dependency) and
-     `apache/kafka:3.9.0` (override with `RUST_BOOT_MESSAGING_IT_KAFKA_IMAGE`), mapping
-     host port `19092` → container `9092` (override with
-     `RUST_BOOT_MESSAGING_IT_KAFKA_PORT`). The KRaft single node advertises
-     `PLAINTEXT://localhost:<host_port>` plus `CONTROLLER://localhost:9093`.
-   - Command:
+   - `tests/common/mod.rs` implements `run_conformance(spec, make_transport)`, asserting
+     round trip, headers/content-type/key, `Authorization` stripping, context
+     restoration, manual `ack()`, manual `nack(true)` redelivery then `ack()`,
+     `RetryPolicy` (fail once, succeed on second attempt), `DeadLetterPolicy` with the
+     three DLQ reason headers, and `Subscription::close()` stopping consumption.
+   - Every provider test uses this suite; `testcontainers = "0.23"` is a dev-dependency
+     (no effect on the default library build).
+3. **Integration tests (env-gated; Kafka, RabbitMQ, AMQP/ActiveMQ and Pulsar implemented):**
+   - `tests/it_kafka.rs` — `apache/kafka:3.9.0` on host port `19092` (override
+     `RUST_BOOT_MESSAGING_IT_KAFKA_PORT`), advertised as
+     `PLAINTEXT://localhost:<port>,CONTROLLER://localhost:9093` (override image with
+     `RUST_BOOT_MESSAGING_IT_KAFKA_IMAGE`).
+   - `tests/it_rabbitmq.rs` — `rabbitmq:4`, dynamic host port → 5672, default exchange
+     `""`, `declare-topology: true`, queue = topic.
+   - `tests/it_amqp.rs` — `apache/activemq-artemis:2.44.0` (AMQP 1.0 listener on 5672,
+     credentials `artemis`/`artemis`), dynamic host port.
+   - `tests/it_pulsar.rs` — `apachepulsar/pulsar:4.0.5` (`bin/pulsar standalone`),
+     dynamic host port → 6650; waits for `Created namespace public/default` to avoid the
+     startup race where the broker is ready but the default namespace is created moments
+     later.
+   - Commands:
      ```sh
+     # one provider
      RUST_BOOT_MESSAGING_IT=1 cargo test -p rust-boot-messaging \
        --features integration-tests,kafka --test it_kafka -- --nocapture
+
+     # all implemented providers
+     RUST_BOOT_MESSAGING_IT=1 cargo test -p rust-boot-messaging \
+       --features integration-tests,kafka,rabbitmq,amqp,pulsar --tests -- --nocapture
      ```
-     Without `RUST_BOOT_MESSAGING_IT=1` the test returns immediately and passes. Optional
-     `RUST_BOOT_MESSAGING_IT_PROVIDERS=kafka` filters providers (comma-separated).
-   - Covered scenarios against a real broker: automatic round trip; `emit_json` + ambient
-     context restoration; headers/content-type/key round trip; outbound `authorization`
-     stripping; manual `ack()`; manual `nack(true)` redelivery then `ack()`; retry policy
-     (fail once, succeed on attempt 2); producer-side dead-lettering (`x-original-topic`,
-     `x-delivery-attempts`, `x-dead-letter-reason`); `Subscription::close()` stopping
-     consumption.
-   - Remaining providers (RabbitMQ, AMQP 1.0/ActiveMQ, Pulsar, IBM MQ) follow the same
-     harness and are not yet implemented: their planned images are `rabbitmq:4`,
-     `apache/activemq-artemis`, `apachepulsar/pulsar` and `icr.io/ibm-messaging/mq`
-     (IBM MQ additionally needs the host client library for `dlopen2`).
+     Without `RUST_BOOT_MESSAGING_IT=1` every integration test returns immediately and
+     passes. Optional `RUST_BOOT_MESSAGING_IT_PROVIDERS=kafka,rabbitmq` filters providers
+     (comma-separated).
+   - IBM MQ remains pending: `icr.io/ibm-messaging/mq` (license acceptance env) plus the
+     host IBM MQ client library for `dlopen2`.
 4. **CI:**
    - Add feature checks in `ci.sh`: `-p rust-boot-messaging --features kafka`,
      `--features rabbitmq`, `--features amqp`, `--features pulsar`,
@@ -777,8 +783,8 @@ Contract:
 ## 12. Open items (post-implementation)
 
 - Real-broker integration tests are env-gated (`RUST_BOOT_MESSAGING_IT=1`) and not yet
-  wired into the default test run. Kafka is implemented; RabbitMQ, AMQP/ActiveMQ,
-  Pulsar and IBM MQ are pending.
+  wired into the default test run. Kafka, RabbitMQ, AMQP 1.0/ActiveMQ and Pulsar are
+  implemented; IBM MQ is pending.
 - IBM MQ topic destinations (`destination-type: topic`) are deferred; queue destinations
   are implemented.
 - `rdkafka` TLS feature split (`kafka` vs `kafka-tls`) can be revisited if build time

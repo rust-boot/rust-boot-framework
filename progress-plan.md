@@ -1,6 +1,6 @@
 # rust-boot — Progress & Plan
 
-> **Last updated:** 2026-12-25
+> **Last updated:** 2027-01-01
 > **Repo:** `/Users/saurabhsuman/Documents/Idea/code/rust-boot`
 > **State:** Increments 1–12 green and committed. 6a: data boundary +
 > `TxState` guard + SeaORM/sqlx; 7: `BootHttpClient`; 8: observability
@@ -1061,9 +1061,20 @@ integration tests remain env-gated.
       end-to-end against Docker: automatic round trip + `emit_json` context,
       headers/content-type/key, authorization stripping, manual ack, manual
       nack/redelivery, retry policy, producer-side DLQ, `Subscription::close()`.
-- [ ] **Deferred:** real-broker integration tests for RabbitMQ, AMQP 1.0/ActiveMQ,
-      Pulsar and IBM MQ (same harness), IBM MQ topic destinations, broker
-      auto-configuration.
+- [x] **RabbitMQ real-broker integration test:** `tests/it_rabbitmq.rs` with
+      `rabbitmq:4`, default exchange, declared queue/topology, running the shared
+      `run_conformance` suite. Verified against Docker.
+- [x] **AMQP 1.0 / ActiveMQ real-broker integration test:** `tests/it_amqp.rs` with
+      `apache/activemq-artemis:2.44.0` (AMQP port 5672), running the shared suite.
+      Verified against Docker.
+- [x] **Pulsar real-broker integration test:** `tests/it_pulsar.rs` with
+      `apachepulsar/pulsar:4.0.5` standalone, waiting for
+      `Created namespace public/default`; verified against Docker.
+- [x] **Pulsar stack-overflow fix found by the IT:** removed the `telemetry` feature
+      from the `pulsar` dependency; its tracing wrappers overflowed the default 2 MiB
+      Tokio worker stack in debug builds.
+- [ ] **Deferred:** real-broker integration test for IBM MQ, IBM MQ topic destinations,
+      broker auto-configuration.
 
 ### Security enhancement roadmap (issue #7, Phase 2+)
 
@@ -1181,10 +1192,11 @@ clippy-clean under `-D warnings` (the old `new_without_default` noise in
 1. **Messaging broker adapters (issue #29) — implemented behind Cargo features
    (2026-12-25):** ADR-0031, HLD-06, LLD-12 and cross-doc updates are written; the
    shared contract and adapters are implemented in `rust-boot-messaging`
-   (`--all-features` compiles; 72 unit tests pass; Kafka real-broker integration
-   test verified with Docker under `RUST_BOOT_MESSAGING_IT=1`). Remaining:
-   integration tests for the other providers, IBM MQ topic destinations, and
-   docs.rs/CI verification. See `rust-boot-messaging-implementation-plan.md`.
+   (`--all-features` compiles; 72 unit tests pass; Kafka, RabbitMQ, AMQP 1.0/ActiveMQ
+   and Pulsar real-broker integration tests verified with Docker under
+   `RUST_BOOT_MESSAGING_IT=1`). Remaining: IBM MQ integration test, IBM MQ topic
+   destinations, and docs.rs/CI verification. See
+   `rust-boot-messaging-implementation-plan.md`.
 2. ~~increments 6a, 7, 8, 9, 10, 11, 12, 13~~ — all shipped (data guard +
    starters; `BootHttpClient`; observability; security bearer primitives;
    actuator endpoints; autoconfigure machinery + `BootHttpClient` default module

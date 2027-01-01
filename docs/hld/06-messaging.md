@@ -340,12 +340,13 @@ native build dependencies would make the documentation build fragile.
    content-type preservation, ack/no-redelivery, retry/DLQ, manual ack/nack/reject,
    `Subscription::close()`, and capability consistency. Runs against `LoopbackBus`
    always, and against each Docker-backed adapter when enabled.
-3. **Integration tests (env-gated, `RUST_BOOT_MESSAGING_IT=1`):** `tests/it_kafka.rs`
-   is implemented with `testcontainers` and a single-node KRaft `apache/kafka:3.9.0`
-   container; it verifies produce/consume, headers/key/content-type, `authorization`
-   stripping, manual ack, nack/redelivery, retry, producer-side DLQ and
-   `Subscription::close()`. Further providers (RabbitMQ, ActiveMQ/AMQP 1.0, Pulsar,
-   IBM MQ) will use the same `tests/common` harness.
+3. **Integration tests (env-gated, `RUST_BOOT_MESSAGING_IT=1`):** `tests/common` runs the
+   shared conformance suite against real containers: Kafka (`apache/kafka:3.9.0`),
+   RabbitMQ (`rabbitmq:4`), AMQP 1.0/ActiveMQ (`apache/activemq-artemis:2.44.0`) and
+   Pulsar (`apachepulsar/pulsar:4.0.5`). Each verifies round trip, headers/key/content
+   type, `authorization` stripping, context restoration, manual ack,
+   nack/redelivery, retry, dead-lettering and `Subscription::close()`. IBM MQ
+   integration is pending (requires the IBM MQ client library for `dlopen2`).
 4. **CI:** feature checks for every adapter in a job with `cmake`, `libssl-dev` and
    `protobuf-compiler` (or `pulsar/protobuf-src`), plus an MSRV feature check on 1.99.
 5. **Docs/ADR:** ADR-0031 records the decisions; this HLD and LLD-12 record the design;

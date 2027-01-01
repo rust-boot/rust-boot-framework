@@ -401,7 +401,7 @@ tracing = { workspace = true }
 rdkafka = { version = "0.40", optional = true, default-features = false, features = ["tokio", "ssl-vendored", "sasl", "zstd", "libz"] }
 lapin = { version = "4.13", optional = true, default-features = false, features = ["tokio", "rustls", "rustls--ring"] }
 fe2o3-amqp = { version = "0.18", optional = true, default-features = false, features = ["rustls", "scram", "tracing"] }
-pulsar = { version = "6.9", optional = true, default-features = false, features = ["tokio-rustls-runtime-ring", "compression", "telemetry", "protobuf-src"] }
+pulsar = { version = "6.9", optional = true, default-features = false, features = ["tokio-rustls-runtime-ring", "compression", "protobuf-src"] }
 # `mqai` is required by mqi 0.4.1's own dlopen2 test module (upstream cfg bug).
 mqi = { version = "0.4", optional = true, default-features = false, features = ["dlopen2", "mqai", "mqc_9_3_0_0"] }
 dlopen2 = { version = "0.9", optional = true }
@@ -512,8 +512,9 @@ integration tests remain env-gated.
   `with_subscription_type(SubType::Exclusive|Shared|Failover|KeyShared)`;
   `ack()` on success, `nack()` on error.
 - Keep `default-features = false` and select a Tokio rustls runtime +
-  `compression`/`telemetry`; document the `protoc` build prerequisite (or use
-  `protobuf-src` to build protoc, at the cost of build time).
+  `compression`; `protobuf-src` builds protoc. The `telemetry` feature is omitted
+  because in `pulsar 6.9.1` its tracing wrappers overflow the default 2 MiB Tokio
+  worker stack in debug builds.
 - Config prefix: `messaging.pulsar` (`service-url`, `auth-token`/auth settings,
   `subscription`, `subscription-type`, `consumer-name`).
 
@@ -630,9 +631,12 @@ with `KafkaTransport::from_config(&config).await?` or with the explicit
    - Covered: round trip, `emit_json` + context restoration, headers/content-type/key,
      outbound `authorization` stripping, manual ack, manual nack/redelivery, retry
      policy, dead-letter destination, and `Subscription::close()`.
-   - Planned remaining images: `rabbitmq:4`, `apache/activemq-artemis`,
-     `apachepulsar/pulsar`, `icr.io/ibm-messaging/mq` (license acceptance env; IBM MQ
-     also needs the host client library for `dlopen2`).
+   - Additional implemented adapters: `tests/it_rabbitmq.rs` (`rabbitmq:4`),
+     `tests/it_amqp.rs` (`apache/activemq-artemis:2.44.0`), `tests/it_pulsar.rs`
+     (`apachepulsar/pulsar:4.0.5`, standalone; waits for `Created namespace public/default`).
+     All use the shared `run_conformance` suite in `tests/common/mod.rs`.
+   - Pending: IBM MQ (`icr.io/ibm-messaging/mq`, license acceptance env plus the host
+     IBM MQ client library for `dlopen2`).
 4. **`ci.sh`:**
    - Add feature checks for each adapter (e.g.
      `-p rust-boot-messaging --features kafka`, `--features rabbitmq`,

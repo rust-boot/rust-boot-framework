@@ -77,17 +77,25 @@ rust-boot-framework = { version = "0.4", features = ["messaging", "messaging-kaf
 
 ## Integration tests
 
-Real-broker tests are opt-in (Docker required; currently Kafka is implemented):
+Real-broker tests are opt-in (Docker required). Kafka, RabbitMQ, AMQP 1.0/ActiveMQ and
+Pulsar are implemented; IBM MQ is pending.
 
 ```sh
+# one provider
 RUST_BOOT_MESSAGING_IT=1 cargo test -p rust-boot-messaging \
   --features integration-tests,kafka --test it_kafka -- --nocapture
+
+# all implemented providers
+RUST_BOOT_MESSAGING_IT=1 cargo test -p rust-boot-messaging \
+  --features integration-tests,kafka,rabbitmq,amqp,pulsar --tests -- --nocapture
 ```
 
-Without `RUST_BOOT_MESSAGING_IT=1` the test returns immediately. Optional env vars:
-`RUST_BOOT_MESSAGING_IT_PROVIDERS=kafka`,
+Without `RUST_BOOT_MESSAGING_IT=1` the tests return immediately. Optional env vars:
+`RUST_BOOT_MESSAGING_IT_PROVIDERS=kafka,rabbitmq`,
 `RUST_BOOT_MESSAGING_IT_KAFKA_PORT` (default `19092`), and
-`RUST_BOOT_MESSAGING_IT_KAFKA_IMAGE` (default `apache/kafka:3.9.0`).
+`RUST_BOOT_MESSAGING_IT_KAFKA_IMAGE` (default `apache/kafka:3.9.0`). Container images:
+`apache/kafka:3.9.0`, `rabbitmq:4`, `apache/activemq-artemis:2.44.0`,
+`apachepulsar/pulsar:4.0.5`.
 
 ## Documentation
 
