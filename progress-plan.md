@@ -1044,8 +1044,9 @@ integration tests remain env-gated.
       `futures`, `avro`, `json`, `rustls_tls` (6.1.0 would require `regex ^1.13.2`,
       conflicting with `valkey-glide`/`glide-core` pin `regex =1.13.1`).
 - [x] **Umbrella features:** `rust-boot-framework/Cargo.toml` adds `messaging-kafka`,
-      `messaging-confluent-kafka`, `messaging-amqp`, `messaging-activemq`,
-      `messaging-rabbitmq`, `messaging-pulsar`, `messaging-ibm-mq`.
+      `messaging-confluent-kafka`, `messaging-kafka-schema-registry`, `messaging-amqp`,
+      `messaging-activemq`, `messaging-rabbitmq`, `messaging-pulsar`,
+      `messaging-ibm-mq`.
 - [x] **CI/docs:** `ci.sh` adds per-feature messaging checks, `--all-features` tests
       and an MSRV `--all-features` check; `.github/workflows/ci.yml` installs
       `cmake libssl-dev pkg-config`; framework docs.rs metadata excludes native
@@ -1053,8 +1054,15 @@ integration tests remain env-gated.
 - [x] **Verification:** `--all-features` compiles; 72 messaging unit tests pass;
       default build keeps 50 tests; clippy `-D warnings` clean on default and
       `--all-features`; see below for workspace verification.
-- [ ] **Deferred:** real-broker Docker integration tests (env-gated
-      `RUST_BOOT_MESSAGING_IT=1`), IBM MQ topic destinations, broker
+- [x] **Kafka real-broker integration test:** `tests/common/mod.rs` +
+      `tests/it_kafka.rs` (env-gated by `RUST_BOOT_MESSAGING_IT=1`, feature
+      `integration-tests` + `kafka`, `testcontainers` dev-dependency,
+      `apache/kafka:3.9.0` KRaft container on host port 19092 by default). Verified
+      end-to-end against Docker: automatic round trip + `emit_json` context,
+      headers/content-type/key, authorization stripping, manual ack, manual
+      nack/redelivery, retry policy, producer-side DLQ, `Subscription::close()`.
+- [ ] **Deferred:** real-broker integration tests for RabbitMQ, AMQP 1.0/ActiveMQ,
+      Pulsar and IBM MQ (same harness), IBM MQ topic destinations, broker
       auto-configuration.
 
 ### Security enhancement roadmap (issue #7, Phase 2+)
@@ -1173,9 +1181,10 @@ clippy-clean under `-D warnings` (the old `new_without_default` noise in
 1. **Messaging broker adapters (issue #29) — implemented behind Cargo features
    (2026-12-25):** ADR-0031, HLD-06, LLD-12 and cross-doc updates are written; the
    shared contract and adapters are implemented in `rust-boot-messaging`
-   (`--all-features` compiles; 72 unit tests pass). Remaining: env-gated real-broker
-   integration tests, IBM MQ topic destinations, and docs.rs/CI verification. See
-   `rust-boot-messaging-implementation-plan.md`.
+   (`--all-features` compiles; 72 unit tests pass; Kafka real-broker integration
+   test verified with Docker under `RUST_BOOT_MESSAGING_IT=1`). Remaining:
+   integration tests for the other providers, IBM MQ topic destinations, and
+   docs.rs/CI verification. See `rust-boot-messaging-implementation-plan.md`.
 2. ~~increments 6a, 7, 8, 9, 10, 11, 12, 13~~ — all shipped (data guard +
    starters; `BootHttpClient`; observability; security bearer primitives;
    actuator endpoints; autoconfigure machinery + `BootHttpClient` default module

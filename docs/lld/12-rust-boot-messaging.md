@@ -728,15 +728,31 @@ Contract:
      capabilities consistent with observed behaviour.
    - Runs against `LoopbackBus` always; against each Docker-backed adapter when
      `RUST_BOOT_MESSAGING_IT=1`.
-3. **Integration tests (optional/ignored or env-gated):**
-   - Workspace `testcontainers = "0.23"` (declared at root `Cargo.toml`) or direct
-     Docker commands; gate on `RUST_BOOT_MESSAGING_IT=1` / `--features
-     integration-tests`.
-   - Images: `apache/kafka` or `confluentinc/cp-kafka`, `rabbitmq:4`,
-     `apache/activemq-artemis`, `apachepulsar/pulsar`, `icr.io/ibm-messaging/mq`
-     (license acceptance env).
-   - Verify real produce/consume, header propagation, ack on success, nack/redelivery on
-     error, manual settlement, DLQ publish, graceful `Subscription::close()`.
+3. **Integration tests (env-gated, currently Kafka implemented):**
+   - `tests/common/mod.rs` provides env gating, isolated YAML config, unique topics, TCP
+     readiness polling, `RecordingHandler`, and a wait helper.
+   - `tests/it_kafka.rs` uses `testcontainers = "0.23"` (dev-dependency) and
+     `apache/kafka:3.9.0` (override with `RUST_BOOT_MESSAGING_IT_KAFKA_IMAGE`), mapping
+     host port `19092` → container `9092` (override with
+     `RUST_BOOT_MESSAGING_IT_KAFKA_PORT`). The KRaft single node advertises
+     `PLAINTEXT://localhost:<host_port>` plus `CONTROLLER://localhost:9093`.
+   - Command:
+     ```sh
+     RUST_BOOT_MESSAGING_IT=1 cargo test -p rust-boot-messaging \
+       --features integration-tests,kafka --test it_kafka -- --nocapture
+     ```
+     Without `RUST_BOOT_MESSAGING_IT=1` the test returns immediately and passes. Optional
+     `RUST_BOOT_MESSAGING_IT_PROVIDERS=kafka` filters providers (comma-separated).
+   - Covered scenarios against a real broker: automatic round trip; `emit_json` + ambient
+     context restoration; headers/content-type/key round trip; outbound `authorization`
+     stripping; manual `ack()`; manual `nack(true)` redelivery then `ack()`; retry policy
+     (fail once, succeed on attempt 2); producer-side dead-lettering (`x-original-topic`,
+     `x-delivery-attempts`, `x-dead-letter-reason`); `Subscription::close()` stopping
+     consumption.
+   - Remaining providers (RabbitMQ, AMQP 1.0/ActiveMQ, Pulsar, IBM MQ) follow the same
+     harness and are not yet implemented: their planned images are `rabbitmq:4`,
+     `apache/activemq-artemis`, `apachepulsar/pulsar` and `icr.io/ibm-messaging/mq`
+     (IBM MQ additionally needs the host client library for `dlopen2`).
 4. **CI:**
    - Add feature checks in `ci.sh`: `-p rust-boot-messaging --features kafka`,
      `--features rabbitmq`, `--features amqp`, `--features pulsar`,
@@ -761,7 +777,8 @@ Contract:
 ## 12. Open items (post-implementation)
 
 - Real-broker integration tests are env-gated (`RUST_BOOT_MESSAGING_IT=1`) and not yet
-  wired into the default test run.
+  wired into the default test run. Kafka is implemented; RabbitMQ, AMQP/ActiveMQ,
+  Pulsar and IBM MQ are pending.
 - IBM MQ topic destinations (`destination-type: topic`) are deferred; queue destinations
   are implemented.
 - `rdkafka` TLS feature split (`kafka` vs `kafka-tls`) can be revisited if build time

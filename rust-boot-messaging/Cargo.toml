@@ -19,7 +19,7 @@ futures-util = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["time", "net"] }
 tracing = { workspace = true }
 
 # Broker clients — one Cargo feature each (ADR-0031).
@@ -42,6 +42,10 @@ activemq = ["amqp"]
 rabbitmq = ["dep:lapin", "dep:futures-util"]
 pulsar = ["dep:pulsar", "dep:futures-util"]
 ibm-mq = ["dep:mqi", "dep:dlopen2"]
+# Opt-in real-broker tests (`RUST_BOOT_MESSAGING_IT=1`); the testcontainers
+# dev-dependency is never part of the normal library build.
+integration-tests = []
 
 [dev-dependencies]
 tokio = { workspace = true }
+testcontainers = { workspace = true }

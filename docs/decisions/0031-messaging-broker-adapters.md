@@ -427,4 +427,6 @@ Use default features only or an explicit pure-Rust subset.
   destinations require IBM MQ managed subscriptions and fail fast with a config error
   until implemented.
 - Real-broker integration tests are env-gated (`RUST_BOOT_MESSAGING_IT=1`) and are not
-  yet part of the default test run.
+  yet part of the default test run. Kafka is implemented in `tests/it_kafka.rs`
+  (`testcontainers` dev-dependency + `--features integration-tests,kafka`); the other
+  providers are pending.

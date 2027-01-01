@@ -75,6 +75,20 @@ Or through the umbrella crate:
 rust-boot-framework = { version = "0.4", features = ["messaging", "messaging-kafka"] }
 ```
 
+## Integration tests
+
+Real-broker tests are opt-in (Docker required; currently Kafka is implemented):
+
+```sh
+RUST_BOOT_MESSAGING_IT=1 cargo test -p rust-boot-messaging \
+  --features integration-tests,kafka --test it_kafka -- --nocapture
+```
+
+Without `RUST_BOOT_MESSAGING_IT=1` the test returns immediately. Optional env vars:
+`RUST_BOOT_MESSAGING_IT_PROVIDERS=kafka`,
+`RUST_BOOT_MESSAGING_IT_KAFKA_PORT` (default `19092`), and
+`RUST_BOOT_MESSAGING_IT_KAFKA_IMAGE` (default `apache/kafka:3.9.0`).
+
 ## Documentation
 
 - [API reference (docs.rs)](https://docs.rs/rust-boot-messaging)

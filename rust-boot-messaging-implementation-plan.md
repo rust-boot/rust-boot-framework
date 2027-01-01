@@ -620,16 +620,19 @@ with `KafkaTransport::from_config(&config).await?` or with the explicit
      observed behaviour.
    - Run it against `LoopbackBus` (always, in unit tests) and against each
      Docker-backed adapter when integration tests are enabled.
-3. **Integration tests (optional/ignored or env-gated):**
-   - Use workspace `testcontainers = "0.23"` (already declared at
-     `Cargo.toml:129`) or direct Docker commands; run only with
-     `RUST_BOOT_MESSAGING_IT=1` / `--features integration-tests`.
-   - Images: `apache/kafka` or `confluentinc/cp-kafka`, `rabbitmq:4`,
-     `apache/activemq-artemis`, `apachepulsar/pulsar`, `icr.io/ibm-messaging/mq`
-     (license acceptance env).
-   - Verify real produce/consume round trip for each adapter, header
-     propagation, ack on success, nack/redelivery on handler error, manual
-     ack/nack/reject, DLQ publish, and graceful `Subscription::close()`.
+3. **Integration tests (env-gated, Kafka implemented):**
+   - `tests/common/mod.rs` + `tests/it_kafka.rs`; `testcontainers = "0.23"` as a
+     dev-dependency, `integration-tests` Cargo feature, `apache/kafka:3.9.0` KRaft
+     container on host port 19092 (override via `RUST_BOOT_MESSAGING_IT_KAFKA_PORT`).
+   - Run:
+     `RUST_BOOT_MESSAGING_IT=1 cargo test -p rust-boot-messaging --features integration-tests,kafka --test it_kafka -- --nocapture`.
+     Without `RUST_BOOT_MESSAGING_IT=1` the test returns immediately.
+   - Covered: round trip, `emit_json` + context restoration, headers/content-type/key,
+     outbound `authorization` stripping, manual ack, manual nack/redelivery, retry
+     policy, dead-letter destination, and `Subscription::close()`.
+   - Planned remaining images: `rabbitmq:4`, `apache/activemq-artemis`,
+     `apachepulsar/pulsar`, `icr.io/ibm-messaging/mq` (license acceptance env; IBM MQ
+     also needs the host client library for `dlopen2`).
 4. **`ci.sh`:**
    - Add feature checks for each adapter (e.g.
      `-p rust-boot-messaging --features kafka`, `--features rabbitmq`,
