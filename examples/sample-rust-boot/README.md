@@ -281,6 +281,48 @@ Note the intentional split: the browser reaches Keycloak at `http://localhost:80
 Docker network (`http://keycloak:8080/...`). Signature and issuer are still both
 verified.
 
+## Native dependencies when building on another machine
+
+The sample builds no broker client by default. If you enable a messaging broker feature,
+Cargo cannot install the required system packages for you — the build/runtime host needs
+them. The repository's own environments install them in
+`.github/workflows/ci.yml` and `examples/sample-rust-boot/Dockerfile`.
+
+| What you enable | System requirement |
+|---|---|
+| `rust-boot-messaging` default, or `rust-boot-framework` feature `messaging` only | **None.** No broker native dependency. `testcontainers` is only a dev-dependency for this repository's integration tests (`integration-tests` feature), not part of a library consumer's normal build. |
+| Kafka / Confluent (`messaging-kafka`, `messaging-confluent-kafka`) | **Build host:** `libsasl2-dev` + `pkg-config` on Debian/Ubuntu (`cyrus-sasl-devel` on RHEL/Fedora), plus a C compiler, `make` and `perl` for `rdkafka-sys`/`openssl-src` (`ssl-vendored`). The `sasl` feature is always enabled, so this is needed even if you do not use SASL credentials. **Runtime:** `libsasl2-2` and `libsasl2-modules` on Debian/Ubuntu, because `sasl2-sys` links dynamically to `libsasl2`. |
+| `messaging-kafka-schema-registry` | No extra native dependency (`schema_registry_converter` uses rustls). |
+| RabbitMQ (`messaging-rabbitmq`) | **None.** Pure-Rust `lapin` with rustls. |
+| AMQP 1.0 / ActiveMQ (`messaging-amqp`, `messaging-activemq`) | **None.** Pure-Rust `fe2o3-amqp` with rustls. |
+| Pulsar (`messaging-pulsar`) | **Build host:** `cmake` and a C++ build toolchain, because the `pulsar` adapter enables `protobuf-src` (it builds `protoc` itself). **Runtime:** none. |
+| IBM MQ (`messaging-ibm-mq`) | **Build host:** none (`mqi` uses `dlopen2`). **Runtime:** the IBM MQ client library must be installed and discoverable via `MQ_HOME` / `LD_LIBRARY_PATH` (Linux) or `DYLD_LIBRARY_PATH` (macOS). |
+
+The workspace MSRV is **Rust 1.99** (`[workspace.package] rust-version` in the root
+`Cargo.toml`), independent of the native packages above.
+
+### Example install commands
+
+```sh
+# Debian/Ubuntu build host (Kafka + Pulsar)
+sudo apt-get update && sudo apt-get install -y \
+  cmake g++ libssl-dev libsasl2-dev pkg-config
+
+# Debian/Ubuntu runtime image for a Kafka app
+sudo apt-get install -y libsasl2-2 libsasl2-modules
+
+# RHEL/Fedora build host (Kafka)
+sudo dnf install cyrus-sasl-devel pkgconf-pkg-config
+```
+
+For IBM MQ, install the IBM MQ client toolkit and set `MQ_HOME` plus
+`LD_LIBRARY_PATH=$MQ_HOME/lib64` on Linux (or `DYLD_LIBRARY_PATH` on macOS) before
+starting the application.
+
+Possible future reductions of this setup (not implemented yet): splitting Kafka into
+`kafka` and `kafka-sasl`, enabling `sasl2-sys`'s `vendored` feature to avoid the system
+Cyrus SASL library, or making Pulsar's `protobuf-src` opt-in instead of requiring `cmake`.
+
 ## Project structure
 
 ```
